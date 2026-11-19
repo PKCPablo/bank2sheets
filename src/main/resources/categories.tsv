@@ -1,0 +1,15 @@
+# categoría<TAB>signo<TAB>palabras clave separadas por |
+# signo: + solo créditos, - solo débitos, * cualquiera
+Nómina	+	nomina|nominas|salario|payroll
+Impuestos	-	aeat|hacienda|tribut|seguridad social|tgss
+Suministros	-	iberdrola|endesa|naturgy|movistar|vodafone|orange|jazztel|yoigo|aguas
+Suscripciones	-	netflix|spotify|prime video|disney|hbo|youtube premium|icloud|google one|adobe|openai|chatgpt
+Supermercado	-	mercadona|carrefour|lidl|aldi|eroski|alcampo|consum|hipercor
+Restaurantes	-	restaurante|restaurantes|cafeteria|mcdonald|burger|pizzeria|glovo|just eat|uber eats
+Transporte	-	gasolina|repsol|cepsa|renfe|metro|cabify|taxi|parking|peaje|autopista
+Salud	-	farmacia|sanitas|adeslas|dental|clinica
+Seguros	-	seguro|mapfre|mutua|linea directa|axa|allianz
+Compras	-	amazon|aliexpress|el corte ingles|decathlon|zara|primark|ikea|leroy merlin
+Educación	-	colegio|universidad|academia|curso
+Ingresos	+	abono|devolucion|reembolso|intereses
+Transferencias	*	transferencia|transferencias|bizum
