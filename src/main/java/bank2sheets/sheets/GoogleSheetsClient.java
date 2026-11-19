@@ -63,6 +63,13 @@ import java.util.Set;
  * successfully, so a failed ledger append may duplicate rows on a later run but
  * never loses them. Completed month tabs are warning-protected on demand
  * ({@link #protectCompletedMonths}); current and future tabs are left editable.
+ *
+ * <p>{@link #prependRows} is the one narrow exception to the append-only
+ * writer: it inserts new rows at row 2 (shifting existing rows down) instead
+ * of appending, for payroll rows that must sit above the month's existing
+ * rows. It reuses the same header guard and the same ledger-after-visible-write
+ * order as {@link #appendRows}.
+ * </p>
  */
 public final class GoogleSheetsClient {
 
@@ -70,6 +77,8 @@ public final class GoogleSheetsClient {
     private static final String TOKEN_URI = "https://oauth2.googleapis.com/token";
     private static final String SCOPE = "https://www.googleapis.com/auth/spreadsheets";
     private static final String RANGE_SUFFIX = "!A1:D";
+    /** Update range for {@link #prependRows}: the inserted rows start at row 2. */
+    private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
     private static final String HEADER_RANGE_SUFFIX = "!A1:D1";
     private static final String RAW = "RAW";
     /** Visible rows: USER_ENTERED parses the ISO Fecha into a date cell; escaped text stays literal. */
@@ -100,6 +109,8 @@ public final class GoogleSheetsClient {
     private String accessToken;
     /** Titles of the spreadsheet tabs; null until the first metadata read. */
     private Set<String> sheetTitles;
+    /** Sheet ids by tab title; populated from the metadata read and create replies. */
+    private final Map<String, Integer> sheetIds = new HashMap<>();
     /** Sheet id of the first sheet (the template candidate); -1 until the first metadata read. */
     private int firstSheetId = -1;
     /** Title of the first sheet; null until the first metadata read. */
@@ -164,8 +175,62 @@ public final class GoogleSheetsClient {
         String sheet = tabTitle(month);
         ensureSheet(sheet);
         ledger();
-        String sheetPrefix = quoted(sheet);
         String token = accessToken();
+        ensureHeader(token, sheet);
+        List<SheetRow> sorted = rows.stream()
+                .sorted(Comparator.comparing(SheetRow::fecha))
+                .toList();
+        appendValues(token, quoted(sheet) + RANGE_SUFFIX, USER_ENTERED,
+                toValuesJson(sorted.stream().map(SheetRow::values).toList()));
+        appendLedger(token, sheet, sorted);
+    }
+
+    /**
+     * Inserts the given rows at row 2 of the month tab (shifting existing rows
+     * down) and writes their values into the inserted range, sorted by
+     * {@code Fecha} ascending (stable sort: same-date rows keep input order;
+     * the caller's list is not mutated). This is the narrow exception to the
+     * append-only writer, for payroll rows that must sit above the month's
+     * existing rows. The header guard and the ledger-after-visible-write order
+     * match {@link #appendRows}: the header row is written first with
+     * {@code valueInputOption=RAW} when missing, a legacy header fails fast
+     * before any insert or update, and the {@code [Tab, TransactionId]} pairs
+     * are appended to the hidden {@code _sync} ledger (also {@code RAW}) only
+     * after the visible update succeeds, then added to the in-memory cache.
+     * The insertion is one {@code insertDimension} batchUpdate with
+     * {@code inheritFromBefore=false} (the inserted rows stay blank until the
+     * update). If the insert succeeds but the update fails, the inserted rows
+     * stay blank and no ledger entry is recorded (the run exits 1); a retry
+     * inserts another row, so the owner may need to remove the blank row.
+     * Empty input does nothing (no HTTP calls).
+     */
+    public void prependRows(YearMonth month, List<SheetRow> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        String sheet = tabTitle(month);
+        ensureSheet(sheet);
+        ledger();
+        String token = accessToken();
+        ensureHeader(token, sheet);
+        int sheetId = sheetIdOf(sheet);
+        List<SheetRow> sorted = rows.stream()
+                .sorted(Comparator.comparing(SheetRow::fecha))
+                .toList();
+        insertRows(token, sheetId, sorted.size());
+        updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED,
+                toValuesJson(sorted.stream().map(SheetRow::values).toList()));
+        appendLedger(token, sheet, sorted);
+    }
+
+    /**
+     * Reads the tab's {@code A1:D1} header row: writes the canonical header
+     * with {@code valueInputOption=RAW} when missing, or validates the four
+     * expected cells and fails fast with a reset instruction on a mismatch
+     * (e.g. a legacy six-column tab) before anything is written to the tab.
+     */
+    private void ensureHeader(String token, String sheet) {
+        String sheetPrefix = quoted(sheet);
         JsonArray headerRow = readHeaderRow(token, sheetPrefix + HEADER_RANGE_SUFFIX);
         if (headerRow == null) {
             appendValues(token, sheetPrefix + RANGE_SUFFIX, RAW,
@@ -179,17 +244,64 @@ public final class GoogleSheetsClient {
                 }
             }
         }
-        List<SheetRow> sorted = rows.stream()
-                .sorted(Comparator.comparing(SheetRow::fecha))
-                .toList();
-        appendValues(token, sheetPrefix + RANGE_SUFFIX, USER_ENTERED,
-                toValuesJson(sorted.stream().map(SheetRow::values).toList()));
+    }
+
+    /**
+     * Appends one {@code [Tab, TransactionId]} pair per row to the hidden
+     * {@code _sync} ledger ({@code RAW}) and only then adds the ids to the
+     * in-memory cache; a failed ledger append throws before the cache is
+     * updated.
+     */
+    private void appendLedger(String token, String sheet, List<SheetRow> sorted) {
         appendValues(token, quoted(HELPER_TITLE) + HELPER_APPEND_RANGE_SUFFIX, RAW,
                 toValuesJson(sorted.stream()
                         .map(row -> List.<Object>of(sheet, row.transactionId()))
                         .toList()));
         ledger.computeIfAbsent(sheet, key -> new HashSet<>())
                 .addAll(sorted.stream().map(SheetRow::transactionId).toList());
+    }
+
+    /**
+     * Inserts {@code count} blank rows starting at row 2 of the sheet
+     * ({@code startIndex=1}), shifting existing rows down;
+     * {@code inheritFromBefore=false} keeps the inserted rows blank instead of
+     * copying the row above.
+     */
+    private void insertRows(String token, int sheetId, int count) {
+        JsonObject range = new JsonObject();
+        range.addProperty("sheetId", sheetId);
+        range.addProperty("dimension", "ROWS");
+        range.addProperty("startIndex", 1);
+        range.addProperty("endIndex", 1 + count);
+        JsonObject insertDimension = new JsonObject();
+        insertDimension.add("range", range);
+        insertDimension.addProperty("inheritFromBefore", false);
+        Response response = http.exchange("POST",
+                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
+                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                singleRequest("insertDimension", insertDimension).toString());
+        requireOk(response, "insert rows");
+    }
+
+    /** Writes values into an A1 range with the given {@code valueInputOption}. */
+    private void updateValues(String token, String range, String valueInputOption, String body) {
+        Response response = http.exchange("PUT", valuesUrl(range) + "?valueInputOption=" + valueInputOption,
+                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"), body);
+        requireOk(response, "update values");
+    }
+
+    /**
+     * Returns the tab's sheet id, from the metadata read or the create reply;
+     * throws a clear error before any insert when the id cannot be resolved.
+     */
+    private int sheetIdOf(String title) {
+        ensureSheetTitles();
+        Integer sheetId = sheetIds.get(title);
+        if (sheetId == null) {
+            throw new Bank2SheetsException("Google Sheets tab '" + title
+                    + "' has no sheet id in the metadata/create reply");
+        }
+        return sheetId;
     }
 
     /**
@@ -227,6 +339,9 @@ public final class GoogleSheetsClient {
                 if (count == 0) {
                     firstSheetTitle = properties.get("title").getAsString();
                     firstSheetId = properties.has("sheetId") ? properties.get("sheetId").getAsInt() : -1;
+                }
+                if (properties.has("sheetId")) {
+                    sheetIds.put(properties.get("title").getAsString(), properties.get("sheetId").getAsInt());
                 }
                 loaded.add(properties.get("title").getAsString());
                 count++;
@@ -277,8 +392,35 @@ public final class GoogleSheetsClient {
                 Map.of("Authorization", "Bearer " + accessToken(), "Content-Type", "application/json"),
                 body.toString());
         requireOk(response, action);
+        recordCreatedSheetId(title, action, response.body());
         sheetTitles.add(title);
         sheetCount++;
+    }
+
+    /**
+     * Records the new tab's sheet id from the batchUpdate reply
+     * ({@code replies[0].addSheet/duplicateSheet.properties.sheetId}) so
+     * {@link #sheetIdOf} can resolve it without a second metadata read; left
+     * absent when the reply lacks it.
+     */
+    private void recordCreatedSheetId(String title, String action, String body) {
+        if (body == null || body.isBlank()) {
+            return;
+        }
+        JsonObject spreadsheet = JsonSupport.parseObject(body);
+        if (!spreadsheet.has("replies") || spreadsheet.getAsJsonArray("replies").isEmpty()) {
+            return;
+        }
+        JsonObject reply = spreadsheet.getAsJsonArray("replies").get(0).getAsJsonObject();
+        String requestKey = "add sheet".equals(action) ? "addSheet" : "duplicateSheet";
+        if (!reply.has(requestKey)) {
+            return;
+        }
+        JsonObject created = reply.getAsJsonObject(requestKey);
+        JsonObject properties = created.has("properties") ? created.getAsJsonObject("properties") : null;
+        if (properties != null && properties.has("sheetId")) {
+            sheetIds.put(title, properties.get("sheetId").getAsInt());
+        }
     }
 
     /** Builds a one-request batchUpdate body: {@code {"requests":[{"<name>":<payload>}]}}. */
