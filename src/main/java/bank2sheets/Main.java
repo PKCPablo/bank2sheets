@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -234,9 +235,18 @@ public final class Main {
      * month tab), plus an in-run id set, so repeated runs append nothing new
      * (idempotency). Same-date rows are written in reverse provider order
      * (chronological, under the newest-first provider contract); {@code fetch}
-     * is unchanged and keeps printing the raw provider order. After appending,
-     * a warning-only protection pass marks
-     * every closed month tab (see {@link GoogleSheetsClient#protectCompletedMonths}).
+     * is unchanged and keeps printing the raw provider order.
+     *
+     * <p>Payroll routing: when {@code BANK2SHEETS_PAYROLL_CONCEPT} is set
+     * (non-blank), positive credits whose description contains the concept
+     * (case-insensitive) are routed to the <em>next</em> month's tab
+     * ({@code madeOn} month + 1) and inserted at row 2 via
+     * {@link GoogleSheetsClient#prependRows}, so the payroll sits above the
+     * month's existing rows; payroll months are processed before the normal
+     * months. With no concept configured the behavior is identical to the
+     * append-only routing. After appending, a warning-only protection pass
+     * marks every closed month tab (see
+     * {@link GoogleSheetsClient#protectCompletedMonths}).
      * Exits 0 on success and 1 on missing configuration or
      * provider/Sheets errors.
      */
@@ -249,6 +259,8 @@ public final class Main {
             GoogleSheetsClient sheetsClient = sheets.get();
             TransactionSource source = sources.apply(resolved);
             Map<String, String> labels = accountLabels(resolved, source);
+            String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
+            Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
             Set<String> seen = new HashSet<>();
             int fetched = 0;
@@ -261,27 +273,19 @@ public final class Main {
                     if (!seen.add(transaction.id())) {
                         continue;
                     }
-                    YearMonth month = YearMonth.from(transaction.madeOn());
-                    byMonth.computeIfAbsent(month, m -> new ArrayList<>())
-                            .add(new SheetRow(transaction.madeOn(), transaction.amount(),
-                                    transaction.description(), label, transaction.id()));
-                }
-            }
-            int appended = 0;
-            for (Map.Entry<YearMonth, List<SheetRow>> entry : byMonth.entrySet()) {
-                YearMonth month = entry.getKey();
-                Set<String> existing = sheetsClient.existingTransactionIds(month);
-                List<SheetRow> fresh = new ArrayList<>();
-                for (SheetRow row : entry.getValue()) {
-                    if (existing.add(row.transactionId())) {
-                        fresh.add(row);
+                    SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
+                            transaction.description(), label, transaction.id());
+                    if (isPayroll(transaction, payrollConcept)) {
+                        payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
+                                m -> new ArrayList<>()).add(row);
+                    } else {
+                        byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()),
+                                m -> new ArrayList<>()).add(row);
                     }
                 }
-                if (!fresh.isEmpty()) {
-                    sheetsClient.appendRows(month, fresh);
-                    appended += fresh.size();
-                }
             }
+            int appended = appendNew(sheetsClient, payrollByMonth, true)
+                    + appendNew(sheetsClient, byMonth, false);
             int protectedMonths = sheetsClient.protectCompletedMonths(currentMonth.get());
             System.out.println("sync: fetched " + fetched + " transaction(s), appended " + appended
                     + " new row(s), skipped " + (fetched - appended) + " duplicate(s), protected "
@@ -291,6 +295,42 @@ public final class Main {
             System.err.println("sync: " + e.getMessage());
             return 1;
         }
+    }
+
+    /** Payroll match: concept configured, positive amount, and the concept in the description (case-insensitive). */
+    private static boolean isPayroll(Transaction transaction, String concept) {
+        return !concept.isBlank()
+                && transaction.amount().signum() > 0
+                && transaction.description().toLowerCase(Locale.ROOT).contains(concept);
+    }
+
+    /**
+     * Writes each month's fresh rows (deduped against the {@code _sync}
+     * ledger), prepending them at row 2 when {@code prepend} is set (payroll)
+     * and appending otherwise; returns the number of rows written.
+     */
+    private static int appendNew(GoogleSheetsClient sheetsClient, Map<YearMonth, List<SheetRow>> byMonth,
+            boolean prepend) {
+        int appended = 0;
+        for (Map.Entry<YearMonth, List<SheetRow>> entry : byMonth.entrySet()) {
+            YearMonth month = entry.getKey();
+            Set<String> existing = sheetsClient.existingTransactionIds(month);
+            List<SheetRow> fresh = new ArrayList<>();
+            for (SheetRow row : entry.getValue()) {
+                if (existing.add(row.transactionId())) {
+                    fresh.add(row);
+                }
+            }
+            if (!fresh.isEmpty()) {
+                if (prepend) {
+                    sheetsClient.prependRows(month, fresh);
+                } else {
+                    sheetsClient.appendRows(month, fresh);
+                }
+                appended += fresh.size();
+            }
+        }
+        return appended;
     }
 
     /** Configured label, else provider display name, else the provider account id. */

@@ -16,6 +16,10 @@ import java.util.Map;
  * <p>The optional {@code ENABLE_BANKING_ASPSP_NAME}, {@code ENABLE_BANKING_ASPSP_COUNTRY}
  * and {@code ENABLE_BANKING_PSU_TYPE} variables configure the target ASPSP; blank values
  * are defaulted/normalized by {@link EnableBankingConfig} (BBVA/ES/personal).
+ *
+ * <p>The optional {@code BANK2SHEETS_PAYROLL_CONCEPT} enables payroll routing:
+ * positive credits whose description contains the concept (case-insensitive)
+ * are written to the next month's tab at row 2; blank disables the feature.
  */
 public record AppConfig(
         String enableBankingAppId,
@@ -25,14 +29,15 @@ public record AppConfig(
         String enableBankingAspspName,
         String enableBankingAspspCountry,
         String enableBankingPsuType,
-        List<AccountConfig> accounts) {
+        List<AccountConfig> accounts,
+        String payrollConcept) {
 
-    /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal). */
+    /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal) and the payroll concept (off). */
     public AppConfig(String enableBankingAppId, String enableBankingPrivateKeyB64,
             String enableBankingRedirectUrl, String enableBankingSessionId,
             List<AccountConfig> accounts) {
         this(enableBankingAppId, enableBankingPrivateKeyB64, enableBankingRedirectUrl,
-                enableBankingSessionId, "", "", "", accounts);
+                enableBankingSessionId, "", "", "", accounts, "");
     }
 
     public AppConfig {
@@ -47,7 +52,7 @@ public record AppConfig(
     public AppConfig withProviderState(String sessionId) {
         return new AppConfig(enableBankingAppId, enableBankingPrivateKeyB64,
                 enableBankingRedirectUrl, sessionId, enableBankingAspspName,
-                enableBankingAspspCountry, enableBankingPsuType, accounts);
+                enableBankingAspspCountry, enableBankingPsuType, accounts, payrollConcept);
     }
 
     /**
@@ -88,7 +93,8 @@ public record AppConfig(
                 env.getOrDefault("ENABLE_BANKING_ASPSP_NAME", ""),
                 env.getOrDefault("ENABLE_BANKING_ASPSP_COUNTRY", ""),
                 env.getOrDefault("ENABLE_BANKING_PSU_TYPE", ""),
-                parseAccounts(env.getOrDefault("BANK2SHEETS_ACCOUNTS", "")));
+                parseAccounts(env.getOrDefault("BANK2SHEETS_ACCOUNTS", "")),
+                env.getOrDefault("BANK2SHEETS_PAYROLL_CONCEPT", ""));
     }
 
     /**

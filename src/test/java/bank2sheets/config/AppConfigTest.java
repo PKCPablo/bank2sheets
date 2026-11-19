@@ -113,6 +113,27 @@ class AppConfigTest {
     }
 
     @Test
+    void payrollConceptDefaultsToBlank() {
+        assertEquals("", AppConfig.fromEnv(Map.of()).payrollConcept());
+    }
+
+    @Test
+    void readsPayrollConceptFromEnvironment() {
+        AppConfig config = AppConfig.fromEnv(Map.of("BANK2SHEETS_PAYROLL_CONCEPT", "ACME S.L."));
+        assertEquals("ACME S.L.", config.payrollConcept());
+    }
+
+    @Test
+    void withProviderStatePreservesPayrollConcept() {
+        AppConfig config = AppConfig.fromEnv(Map.of("BANK2SHEETS_PAYROLL_CONCEPT", "ACME S.L."));
+
+        AppConfig updated = config.withProviderState("sess-2");
+
+        assertEquals("sess-2", updated.enableBankingSessionId());
+        assertEquals("ACME S.L.", updated.payrollConcept());
+    }
+
+    @Test
     void withProviderStatePreservesAspspSettings() {
         AppConfig config = AppConfig.fromEnv(Map.of(
                 "ENABLE_BANKING_APP_ID", "eb-app-1",

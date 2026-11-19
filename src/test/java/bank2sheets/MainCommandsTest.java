@@ -43,6 +43,30 @@ class MainCommandsTest {
             ]}
             """;
 
+    /** Payroll credit plus a normal purchase, newest first, for the routing tests. */
+    private static final String PAYROLL_ROUTING_TRANSACTION_JSON = """
+            {"transactions": [
+              {"entry_reference": "buy-1", "credit_debit_indicator": "DRDT",
+               "transaction_amount": {"amount": "30.10", "currency": "EUR"},
+               "remittance_information": ["Compra"],
+               "booking_date": "2026-09-02"},
+              {"entry_reference": "pay-1", "credit_debit_indicator": "CRDT",
+               "transaction_amount": {"amount": "1599.80", "currency": "EUR"},
+               "remittance_information": ["ACME S.L. NOMINA"],
+               "booking_date": "2026-08-27"}
+            ]}
+            """;
+
+    /** Only the payroll credit, for the feature-off, debit, December, and new-tab tests. */
+    private static final String PAYROLL_ONLY_TRANSACTION_JSON = """
+            {"transactions": [
+              {"entry_reference": "pay-1", "credit_debit_indicator": "CRDT",
+               "transaction_amount": {"amount": "1599.80", "currency": "EUR"},
+               "remittance_information": ["ACME S.L. NOMINA"],
+               "booking_date": "2026-08-27"}
+            ]}
+            """;
+
     @TempDir
     Path tempDir;
 
@@ -81,7 +105,7 @@ class MainCommandsTest {
         Path stateFile = tempDir.resolve("state.properties");
         AppConfig santander = new AppConfig("app-1", TestKeys.base64Pem(),
                 "http://127.0.0.1:8765/bank2sheets/callback", "", "Santander", "ES", "personal",
-                List.of(new AccountConfig("enablebanking", "uuid-1")));
+                List.of(new AccountConfig("enablebanking", "uuid-1")), "");
 
         Result result = runEnableBanking(http, stateFile, santander, "connect");
 
@@ -585,6 +609,242 @@ class MainCommandsTest {
     }
 
     @Test
+    void enableBankingSyncRoutesPayrollToNextMonthAtRowTwo() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", PAYROLL_ROUTING_TRANSACTION_JSON);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Septiembre 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 2 new row(s)"));
+        // The payroll is inserted at row 2 of the next month's tab, not appended to its own month.
+        assertTrue(sheets.requests.stream().noneMatch(r -> r.url().contains("'Agosto%202026'")));
+        FakeHttp.Request insert = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate")
+                        && r.body().contains("insertDimension"))
+                .findFirst().orElseThrow();
+        JsonObject insertDimension = JsonParser.parseString(insert.body()).getAsJsonObject()
+                .getAsJsonArray("requests").get(0).getAsJsonObject().getAsJsonObject("insertDimension");
+        assertEquals(0, insertDimension.getAsJsonObject("range").get("sheetId").getAsInt());
+        assertTrue(insertDimension.has("inheritFromBefore"));
+        FakeHttp.Request put = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method())
+                        && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        JsonArray payrollRow = JsonParser.parseString(put.body()).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray();
+        assertEquals("2026-08-27", payrollRow.get(0).getAsString());
+        assertEquals(1599.80, payrollRow.get(1).getAsDouble());
+        assertEquals("'ACME S.L. NOMINA", payrollRow.get(2).getAsString());
+        FakeHttp.Request append = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'Septiembre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        JsonArray normalRow = JsonParser.parseString(append.body()).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray();
+        assertEquals("2026-09-02", normalRow.get(0).getAsString());
+        // prependRows runs first, so the first ledger row is the payroll; both rows land in Septiembre 2026.
+        List<FakeHttp.Request> ledgerAppends = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
+                .toList();
+        assertEquals(2, ledgerAppends.size());
+        assertEquals("Septiembre 2026", JsonParser.parseString(ledgerAppends.get(0).body())
+                .getAsJsonObject().getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
+        assertEquals("Septiembre 2026", JsonParser.parseString(ledgerAppends.get(1).body())
+                .getAsJsonObject().getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
+    }
+
+    @Test
+    void enableBankingSyncPayrollIsIdempotent() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", PAYROLL_ROUTING_TRANSACTION_JSON);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Septiembre 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result first = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+        assertEquals(0, first.exitCode());
+        assertTrue(first.stdout().contains("appended 2 new row(s)"));
+        int requestsAfterRun1 = sheets.requests.size();
+
+        // Re-stub the ledger with both ids from the first run's _sync appends.
+        List<FakeHttp.Request> ledgerAppends = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
+                .toList();
+        StringBuilder ledgerStub = new StringBuilder("{\"values\": [");
+        for (int i = 0; i < ledgerAppends.size(); i++) {
+            JsonArray row = JsonParser.parseString(ledgerAppends.get(i).body()).getAsJsonObject()
+                    .getAsJsonArray("values").get(0).getAsJsonArray();
+            if (i > 0) {
+                ledgerStub.append(", ");
+            }
+            ledgerStub.append("[\"").append(row.get(0).getAsString()).append("\",\"")
+                    .append(row.get(1).getAsString()).append("\"]");
+        }
+        ledgerStub.append("]}");
+        sheets.stub("/sheet-1/values/'_sync'!A:B", ledgerStub.toString());
+
+        Result second = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+        assertEquals(0, second.exitCode());
+        assertTrue(second.stdout().contains("appended 0 new row(s), skipped 2 duplicate(s)"));
+        assertTrue(sheets.requests.stream().skip(requestsAfterRun1)
+                .noneMatch(r -> "POST".equals(r.method()) && r.body().contains("insertDimension")));
+        assertTrue(sheets.requests.stream().skip(requestsAfterRun1)
+                .noneMatch(r -> "PUT".equals(r.method())));
+    }
+
+    @Test
+    void enableBankingSyncWithoutPayrollConceptKeepsDateMonthRouting() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", PAYROLL_ONLY_TRANSACTION_JSON);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Agosto 2026");
+        stubMonthSheet(sheets, "Agosto 2026");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        FakeHttp.Request append = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        assertEquals("2026-08-27", JsonParser.parseString(append.body()).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
+        assertTrue(sheets.requests.stream()
+                .noneMatch(r -> "POST".equals(r.method()) && r.body().contains("insertDimension")));
+        assertTrue(sheets.requests.stream().noneMatch(r -> "PUT".equals(r.method())));
+    }
+
+    @Test
+    void enableBankingSyncDebitWithPayrollConceptStaysInItsMonth() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "pay-neg-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "-10.00", "currency": "EUR"},
+                   "remittance_information": ["ACME S.L. cargo"],
+                   "booking_date": "2026-08-28"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Agosto 2026");
+        stubMonthSheet(sheets, "Agosto 2026");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        FakeHttp.Request append = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        assertEquals("2026-08-28", JsonParser.parseString(append.body()).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
+        assertTrue(sheets.requests.stream()
+                .noneMatch(r -> "POST".equals(r.method()) && r.body().contains("insertDimension")));
+        assertTrue(sheets.requests.stream().noneMatch(r -> "PUT".equals(r.method())));
+    }
+
+    @Test
+    void enableBankingSyncRoutesDecemberPayrollToJanuary() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", PAYROLL_ONLY_TRANSACTION_JSON
+                .replace("2026-08-27", "2026-12-30"));
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Enero 2027");
+        stubMonthSheet(sheets, "Enero 2027");
+        sheets.stub("/sheet-1/values/'Enero%202027'!A2:D?valueInputOption=USER_ENTERED",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        assertTrue(sheets.requests.stream().anyMatch(r -> "PUT".equals(r.method())
+                && r.url().endsWith("'Enero%202027'!A2:D?valueInputOption=USER_ENTERED")));
+        FakeHttp.Request insert = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate")
+                        && r.body().contains("insertDimension"))
+                .findFirst().orElseThrow();
+        assertEquals(0, JsonParser.parseString(insert.body()).getAsJsonObject()
+                .getAsJsonArray("requests").get(0).getAsJsonObject()
+                .getAsJsonObject("insertDimension").getAsJsonObject("range")
+                .get("sheetId").getAsInt());
+    }
+
+    @Test
+    void enableBankingSyncInsertsPayrollIntoNewMonthTab() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", PAYROLL_ONLY_TRANSACTION_JSON);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Hoja 1");
+        stubLedger(sheets, "{}");
+        // Override the plain batchUpdate reply so the duplicateSheet create records sheetId 42.
+        sheets.stub("/sheet-1:batchUpdate",
+                "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Septiembre 2026\"}}}]}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D1", "{}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D:append?valueInputOption=RAW",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        FakeHttp.Request insert = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate")
+                        && r.body().contains("insertDimension"))
+                .findFirst().orElseThrow();
+        assertEquals(42, JsonParser.parseString(insert.body()).getAsJsonObject()
+                .getAsJsonArray("requests").get(0).getAsJsonObject()
+                .getAsJsonObject("insertDimension").getAsJsonObject("range")
+                .get("sheetId").getAsInt());
+        assertTrue(sheets.requests.stream().anyMatch(r -> "PUT".equals(r.method())
+                && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED")));
+    }
+
+    @Test
     void enableBankingSyncProtectsClosedMonthsAfterAppend() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");
@@ -795,9 +1055,14 @@ class MainCommandsTest {
 
     /** Enable Banking config with valid credentials and the given session id (blank = unset). */
     private static AppConfig enableBankingConfig(String sessionId) {
+        return enableBankingConfig(sessionId, "");
+    }
+
+    /** Same as above with a payroll concept (blank = payroll routing off). */
+    private static AppConfig enableBankingConfig(String sessionId, String payrollConcept) {
         return new AppConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", sessionId,
-                List.of(new AccountConfig("enablebanking", "uuid-1")));
+                "http://127.0.0.1:8765/bank2sheets/callback", sessionId, "", "", "",
+                List.of(new AccountConfig("enablebanking", "uuid-1")), payrollConcept);
     }
 
     /** Writes the runtime state file with the Enable Banking session id and returns its path. */
