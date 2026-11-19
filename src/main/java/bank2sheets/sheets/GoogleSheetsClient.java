@@ -35,8 +35,8 @@ import java.util.Set;
  * validation.
  *
  * <p>Target layout: one tab per month titled with the Spanish month name and
- * year (e.g. {@code Noviembre 2026}), columns A..D:
- * {@code Fecha, Movimientos, Descripción, Cuenta}. A missing month tab is
+ * year (e.g. {@code Noviembre 2026}), columns A..E:
+ * {@code Fecha, Movimientos, Descripción, Categoría, Cuenta}. A missing month tab is
  * created as a full duplicate of the spreadsheet's first sheet (values,
  * formulas, formats, widths, frozen rows, validations) when that first sheet is
  * a dedicated template — any tab that is neither a month tab nor the
@@ -46,17 +46,18 @@ import java.util.Set;
  * is written when missing. The visible row append uses
  * {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
  * {@code yyyy-MM-dd} and parsed into a date-typed cell (display follows the
- * spreadsheet locale), while {@code Descripción}/{@code Cuenta} are
+ * spreadsheet locale), while {@code Descripción}/{@code Categoría}/{@code Cuenta} are
  * apostrophe-escaped by {@link SheetRow} so formula-like or number/date-like
  * text stays literal; amounts sent as JSON numbers become numeric cells (non-string
  * JSON values are not parsed even under {@code USER_ENTERED}). Each append
  * batch is sorted by {@code Fecha} ascending (stable, so same-date rows keep
  * the caller's input order — the caller supplies reverse provider order). The header row is written once per tab when missing, with
  * {@code valueInputOption=RAW}; a tab whose existing header does not match the
- * four expected cells (e.g. a legacy six-column tab) fails fast with a reset
+ * five expected cells (e.g. a legacy four-column tab) fails fast with a reset
  * instruction instead of being migrated. Existing rows written by older
  * versions as {@code DD/MM/YYYY} text stay text: the only existing-row read is
- * the {@code A1:D1} header check, so mixed tabs are accepted. Dedupe uses a
+ * the {@code A1:E1} header check, so a matching five-column header with older
+ * text-date rows is accepted and no row migration runs. Dedupe uses a
  * hidden {@code _sync} helper tab
  * ({@code Tab | TransactionId}): ids are read once per client instance and a
  * transaction id is recorded there only after its visible row was appended
@@ -76,10 +77,10 @@ public final class GoogleSheetsClient {
     private static final String API_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
     private static final String TOKEN_URI = "https://oauth2.googleapis.com/token";
     private static final String SCOPE = "https://www.googleapis.com/auth/spreadsheets";
-    private static final String RANGE_SUFFIX = "!A1:D";
+    private static final String RANGE_SUFFIX = "!A1:E";
     /** Update range for {@link #prependRows}: the inserted rows start at row 2. */
-    private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
-    private static final String HEADER_RANGE_SUFFIX = "!A1:D1";
+    private static final String UPDATE_RANGE_SUFFIX = "!A2:E";
+    private static final String HEADER_RANGE_SUFFIX = "!A1:E1";
     private static final String RAW = "RAW";
     /** Visible rows: USER_ENTERED parses the ISO Fecha into a date cell; escaped text stays literal. */
     private static final String USER_ENTERED = "USER_ENTERED";
@@ -89,9 +90,9 @@ public final class GoogleSheetsClient {
     private static final List<Object> HELPER_HEADER = List.<Object>of("Tab", "TransactionId");
     private static final String HELPER_READ_RANGE_SUFFIX = "!A:B";
     private static final String HELPER_APPEND_RANGE_SUFFIX = "!A2:B";
-    /** Header row; order must match {@link SheetRow#values()} (columns A..D). */
+    /** Header row; order must match {@link SheetRow#values()} (columns A..E). */
     private static final List<Object> HEADER_VALUES =
-            List.<Object>of("Fecha", "Movimientos", "Descripción", "Cuenta");
+            List.<Object>of("Fecha", "Movimientos", "Descripción", "Categoría", "Cuenta");
     private static final Gson GSON = new Gson();
     /** Fields expression for the protection pass: sheet ids, titles, and existing protected ranges. */
     private static final String PROTECTION_FIELDS = "?fields=sheets(properties(sheetId,title),protectedRanges)";
@@ -153,15 +154,16 @@ public final class GoogleSheetsClient {
      * order; the caller's list is not mutated). The visible rows are appended
      * with {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
      * {@code yyyy-MM-dd} and parsed into a date-typed cell, while
-     * {@code Descripción}/{@code Cuenta} are apostrophe-escaped by
+     * {@code Descripción}/{@code Categoría}/{@code Cuenta} are apostrophe-escaped by
      * {@link SheetRow} so formula-like or number/date-like text stays literal.
      * When the tab has no header yet, the header row is written first with
      * {@code valueInputOption=RAW} so a fresh tab gets the expected columns.
-     * A tab whose existing header does not match the four expected cells (e.g.
-     * a legacy six-column tab) fails fast with a reset instruction; nothing is
+     * A tab whose existing header does not match the five expected cells (e.g.
+     * a legacy four-column tab) fails fast with a reset instruction; nothing is
      * appended to it. Existing rows written by older versions as
      * {@code DD/MM/YYYY} text stay text: the only existing-row read is the
-     * {@code A1:D1} header check, so mixed tabs are accepted. Empty input does
+     * {@code A1:E1} header check, so a matching five-column header with older
+     * text-date rows is accepted and no row migration runs. Empty input does
      * nothing (no HTTP calls). After the visible append succeeds, one
      * {@code [Tab, TransactionId]} pair per row is appended to the hidden
      * {@code _sync} ledger (also {@code RAW}) and only then added to the
@@ -224,10 +226,10 @@ public final class GoogleSheetsClient {
     }
 
     /**
-     * Reads the tab's {@code A1:D1} header row: writes the canonical header
-     * with {@code valueInputOption=RAW} when missing, or validates the four
+     * Reads the tab's {@code A1:E1} header row: writes the canonical header
+     * with {@code valueInputOption=RAW} when missing, or validates the five
      * expected cells and fails fast with a reset instruction on a mismatch
-     * (e.g. a legacy six-column tab) before anything is written to the tab.
+     * (e.g. a legacy four-column tab) before anything is written to the tab.
      */
     private void ensureHeader(String token, String sheet) {
         String sheetPrefix = quoted(sheet);
@@ -239,7 +241,7 @@ public final class GoogleSheetsClient {
             for (int i = 0; i < HEADER_VALUES.size(); i++) {
                 if (!HEADER_VALUES.get(i).equals(stringAt(headerRow, i))) {
                     throw new Bank2SheetsException("Tab '" + sheet + "' has an unexpected header; this version "
-                            + "writes the four-column layout " + HEADER_VALUES + ". Delete or archive that tab "
+                            + "writes the five-column layout " + HEADER_VALUES + ". Delete or archive that tab "
                             + "and the '_sync' tab (or use a fresh spreadsheet), then run sync again.");
                 }
             }
@@ -664,7 +666,7 @@ public final class GoogleSheetsClient {
         return valuesUrl(range) + ":append?valueInputOption=" + valueInputOption;
     }
 
-    /** Quotes a tab title for use in an A1 range: {@code 'Agosto%202026'!A1:D}. */
+    /** Quotes a tab title for use in an A1 range: {@code 'Agosto%202026'!A1:E}. */
     private static String quoted(String sheet) {
         return "'" + sheet.replace(" ", "%20") + "'";
     }

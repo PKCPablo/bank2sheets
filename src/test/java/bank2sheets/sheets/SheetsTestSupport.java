@@ -50,7 +50,7 @@ public final class SheetsTestSupport {
 
     /** Header row body shared by the Sheets and Main sync tests. */
     public static final String HEADER_JSON =
-            "{\"values\":[[\"Fecha\",\"Movimientos\",\"Descripci\u00f3n\",\"Cuenta\"]]}";
+            "{\"values\":[[\"Fecha\",\"Movimientos\",\"Descripci\u00f3n\",\"Categor\u00eda\",\"Cuenta\"]]}";
 
     /** Metadata path for the lazy tab-titles read: first sheet id/title plus all tab titles. */
     public static final String SHEET_METADATA_PATH = "/sheet-1?fields=sheets.properties(sheetId,title)";
@@ -95,8 +95,8 @@ public final class SheetsTestSupport {
         stubSheetTitles(http, title, "_sync");
         stubLedgerRead(http, "{}");
         String encoded = title.replace(" ", "%20");
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
+        http.stub("/sheet-1/values/'" + encoded + "'!A1:E1", headerJson);
+        http.stub("/sheet-1/values/'" + encoded + "'!A1:E:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
     }
 }

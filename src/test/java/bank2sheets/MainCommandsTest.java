@@ -187,12 +187,14 @@ class MainCommandsTest {
         assertEquals(0, first.exitCode());
         assertTrue(first.stdout().contains("appended 1 new row(s)"));
         String appendBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow().body();
         assertEquals("'GYM", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(2).getAsString());
-        assertEquals("'Cuenta Nominas", JsonParser.parseString(appendBody).getAsJsonObject()
+        assertEquals("'Otros", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Cuenta Nominas", JsonParser.parseString(appendBody).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray().get(4).getAsString());
         assertEquals("2026-08-01", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
 
@@ -239,13 +241,15 @@ class MainCommandsTest {
         assertEquals(0, first.exitCode());
         assertTrue(first.stdout().contains("appended 2 new row(s)"));
         List<String> appendBodies = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .map(r -> r.body()).toList();
         JsonArray values = JsonParser.parseString(appendBodies.get(0)).getAsJsonObject()
                 .getAsJsonArray("values");
         assertEquals(2, values.size());
-        assertEquals("'Cuenta Nominas", values.get(0).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Ahorro", values.get(1).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Nómina", values.get(0).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Cuenta Nominas", values.get(0).getAsJsonArray().get(4).getAsString());
+        assertEquals("'Otros", values.get(1).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Cuenta Ahorro", values.get(1).getAsJsonArray().get(4).getAsString());
 
         // Mark both appended TransactionIds as already present in the ledger, then sync again.
         String ledgerBody = sheets.requests.stream()
@@ -279,10 +283,12 @@ class MainCommandsTest {
 
         assertEquals(0, result.exitCode());
         String appendBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow().body();
-        assertEquals("'uuid-1", JsonParser.parseString(appendBody).getAsJsonObject()
+        assertEquals("'Nómina", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(3).getAsString());
+        assertEquals("'uuid-1", JsonParser.parseString(appendBody).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray().get(4).getAsString());
     }
 
     @Test
@@ -302,10 +308,12 @@ class MainCommandsTest {
 
         assertEquals(0, result.exitCode());
         String appendBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow().body();
-        assertEquals("'Cuenta Nóminas", JsonParser.parseString(appendBody).getAsJsonObject()
+        assertEquals("'Nómina", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Cuenta Nóminas", JsonParser.parseString(appendBody).getAsJsonObject()
+                .getAsJsonArray("values").get(0).getAsJsonArray().get(4).getAsString());
         assertTrue(http.requests.stream()
                 .noneMatch(r -> r.url().endsWith("/details") || r.url().endsWith("/sessions")));
     }
@@ -367,7 +375,7 @@ class MainCommandsTest {
 
         // Two quoted appends; each contains exactly the row whose Fecha matches its tab.
         List<FakeHttp.Request> appends = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("!A1:E:append?valueInputOption=USER_ENTERED"))
                 .toList();
         assertEquals(2, appends.size());
         for (FakeHttp.Request append : appends) {
@@ -425,7 +433,7 @@ class MainCommandsTest {
 
         assertEquals(0, result.exitCode());
         List<FakeHttp.Request> appends = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .toList();
         assertEquals(1, appends.size());
         JsonArray rows = JsonParser.parseString(appends.get(0).body()).getAsJsonObject()
@@ -467,7 +475,7 @@ class MainCommandsTest {
 
         assertEquals(0, result.exitCode());
         List<FakeHttp.Request> appends = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .toList();
         assertEquals(1, appends.size());
         JsonArray rows = JsonParser.parseString(appends.get(0).body()).getAsJsonObject()
@@ -477,6 +485,7 @@ class MainCommandsTest {
         assertEquals("2026-08-15", rows.get(1).getAsJsonArray().get(0).getAsString());
         assertEquals("2026-08-15", rows.get(2).getAsJsonArray().get(0).getAsString());
         assertEquals("'Nómina", rows.get(0).getAsJsonArray().get(2).getAsString());
+        assertEquals("'Nómina", rows.get(0).getAsJsonArray().get(3).getAsString());
         assertEquals("'GYM", rows.get(1).getAsJsonArray().get(2).getAsString());
         assertEquals("'Café", rows.get(2).getAsJsonArray().get(2).getAsString());
     }
@@ -525,7 +534,7 @@ class MainCommandsTest {
         assertEquals(0, first.exitCode());
         assertTrue(first.stdout().contains("appended 4 new row(s)"));
         List<FakeHttp.Request> appends = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .toList();
         assertEquals(1, appends.size());
         JsonArray rows = JsonParser.parseString(appends.get(0).body()).getAsJsonObject()
@@ -539,10 +548,10 @@ class MainCommandsTest {
         assertEquals("'u1-new", rows.get(1).getAsJsonArray().get(2).getAsString());
         assertEquals("'u2-old", rows.get(2).getAsJsonArray().get(2).getAsString());
         assertEquals("'u2-new", rows.get(3).getAsJsonArray().get(2).getAsString());
-        assertEquals("'Cuenta Nominas", rows.get(0).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Nominas", rows.get(1).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Ahorro", rows.get(2).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Ahorro", rows.get(3).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Cuenta Nominas", rows.get(0).getAsJsonArray().get(4).getAsString());
+        assertEquals("'Cuenta Nominas", rows.get(1).getAsJsonArray().get(4).getAsString());
+        assertEquals("'Cuenta Ahorro", rows.get(2).getAsJsonArray().get(4).getAsString());
+        assertEquals("'Cuenta Ahorro", rows.get(3).getAsJsonArray().get(4).getAsString());
 
         // Ledger round trip: mark all four ids as present, then sync again appends nothing.
         String ledgerBody = sheets.requests.stream()
@@ -586,7 +595,7 @@ class MainCommandsTest {
         assertTrue(first.stdout().contains("appended 1 new row(s)"));
         String appendBody = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
-                        && r.url().endsWith("/values/'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                        && r.url().endsWith("/values/'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow().body();
         String ledgerBody = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
@@ -605,7 +614,7 @@ class MainCommandsTest {
         assertEquals(0, second.exitCode());
         assertTrue(second.stdout().contains("appended 0 new row(s), skipped 1 duplicate(s)"));
         assertTrue(sheets.requests.stream().skip(requestsAfterRun1)
-                .noneMatch(r -> r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED")));
+                .noneMatch(r -> r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED")));
     }
 
     @Test
@@ -617,7 +626,7 @@ class MainCommandsTest {
         FakeHttp sheets = SheetsTestSupport.fakeHttp();
         stubSpreadsheetTitles(sheets, "Septiembre 2026");
         stubMonthSheet(sheets, "Septiembre 2026");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:E?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
@@ -639,7 +648,7 @@ class MainCommandsTest {
         assertTrue(insertDimension.has("inheritFromBefore"));
         FakeHttp.Request put = sheets.requests.stream()
                 .filter(r -> "PUT".equals(r.method())
-                        && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"))
+                        && r.url().endsWith("'Septiembre%202026'!A2:E?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow();
         JsonArray payrollRow = JsonParser.parseString(put.body()).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray();
@@ -648,7 +657,7 @@ class MainCommandsTest {
         assertEquals("'ACME S.L. NOMINA", payrollRow.get(2).getAsString());
         FakeHttp.Request append = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
-                        && r.url().endsWith("'Septiembre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                        && r.url().endsWith("'Septiembre%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow();
         JsonArray normalRow = JsonParser.parseString(append.body()).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray();
@@ -674,7 +683,7 @@ class MainCommandsTest {
         FakeHttp sheets = SheetsTestSupport.fakeHttp();
         stubSpreadsheetTitles(sheets, "Septiembre 2026");
         stubMonthSheet(sheets, "Septiembre 2026");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:E?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
@@ -731,7 +740,7 @@ class MainCommandsTest {
         assertTrue(result.stdout().contains("appended 1 new row(s)"));
         FakeHttp.Request append = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
-                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                        && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow();
         assertEquals("2026-08-27", JsonParser.parseString(append.body()).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
@@ -766,7 +775,7 @@ class MainCommandsTest {
         assertTrue(result.stdout().contains("appended 1 new row(s)"));
         FakeHttp.Request append = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
-                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                        && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow();
         assertEquals("2026-08-28", JsonParser.parseString(append.body()).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
@@ -785,7 +794,7 @@ class MainCommandsTest {
         FakeHttp sheets = SheetsTestSupport.fakeHttp();
         stubSpreadsheetTitles(sheets, "Enero 2027");
         stubMonthSheet(sheets, "Enero 2027");
-        sheets.stub("/sheet-1/values/'Enero%202027'!A2:D?valueInputOption=USER_ENTERED",
+        sheets.stub("/sheet-1/values/'Enero%202027'!A2:E?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
@@ -796,7 +805,7 @@ class MainCommandsTest {
         assertEquals(0, result.exitCode(), result.stderr());
         assertTrue(result.stdout().contains("appended 1 new row(s)"));
         assertTrue(sheets.requests.stream().anyMatch(r -> "PUT".equals(r.method())
-                && r.url().endsWith("'Enero%202027'!A2:D?valueInputOption=USER_ENTERED")));
+                && r.url().endsWith("'Enero%202027'!A2:E?valueInputOption=USER_ENTERED")));
         FakeHttp.Request insert = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate")
                         && r.body().contains("insertDimension"))
@@ -819,10 +828,10 @@ class MainCommandsTest {
         // Override the plain batchUpdate reply so the duplicateSheet create records sheetId 42.
         sheets.stub("/sheet-1:batchUpdate",
                 "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Septiembre 2026\"}}}]}");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D1", "{}");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D:append?valueInputOption=RAW",
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:E1", "{}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:E:append?valueInputOption=RAW",
                 "{\"spreadsheetId\":\"sheet-1\"}");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:E?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
@@ -841,7 +850,7 @@ class MainCommandsTest {
                 .getAsJsonObject("insertDimension").getAsJsonObject("range")
                 .get("sheetId").getAsInt());
         assertTrue(sheets.requests.stream().anyMatch(r -> "PUT".equals(r.method())
-                && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED")));
+                && r.url().endsWith("'Septiembre%202026'!A2:E?valueInputOption=USER_ENTERED")));
     }
 
     @Test
@@ -885,7 +894,7 @@ class MainCommandsTest {
         int appendIndex = sheets.requests.stream()
                 .collect(java.util.stream.Collectors.toList())
                 .indexOf(sheets.requests.stream()
-                        .filter(r -> r.url().endsWith("'Octubre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                        .filter(r -> r.url().endsWith("'Octubre%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
                         .findFirst().orElseThrow());
         assertTrue(sheets.requests.indexOf(protectionUpdates.get(0)) > appendIndex);
     }
@@ -1128,9 +1137,9 @@ class MainCommandsTest {
     /** Stubs one existing month tab: header row, empty ledger, and a successful append. */
     private static void stubMonthSheet(FakeHttp sheets, String title) {
         String encoded = title.replace(" ", "%20");
-        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:D1", SheetsTestSupport.HEADER_JSON);
+        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:E1", SheetsTestSupport.HEADER_JSON);
         stubLedger(sheets, "{}");
-        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
+        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:E:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
     }
 

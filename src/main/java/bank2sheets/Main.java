@@ -1,5 +1,6 @@
 package bank2sheets;
 
+import bank2sheets.categorize.CategoryClassifier;
 import bank2sheets.config.AccountConfig;
 import bank2sheets.config.AppConfig;
 import bank2sheets.config.RuntimeState;
@@ -65,6 +66,8 @@ public final class Main {
     private final RuntimeState state;
     private final Runnable waitForEnter;
     private final Supplier<YearMonth> currentMonth;
+    /** Deterministic transaction classifier; rules ship inside the JAR. */
+    private final CategoryClassifier classifier = CategoryClassifier.fromResource("/categories.tsv");
 
     /**
      * @param sources factory for the provider client (tests inject a fake HTTP backend)
@@ -273,8 +276,9 @@ public final class Main {
                     if (!seen.add(transaction.id())) {
                         continue;
                     }
+                    String categoria = classifier.categorize(transaction);
                     SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
-                            transaction.description(), label, transaction.id());
+                            transaction.description(), label, transaction.id(), categoria);
                     if (isPayroll(transaction, payrollConcept)) {
                         payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
                                 m -> new ArrayList<>()).add(row);
