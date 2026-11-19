@@ -1,6 +1,6 @@
 # ADR-0008: Four-column month tabs with DD/MM/YYYY dates and a hidden `_sync` dedupe ledger
 
-- Status: accepted (superseded in part by the dated Amendments (2026-11-18) at the end of this document)
+- Status: accepted (superseded in part by the dated Amendments (2026-11-18, 2026-11-19) at the end of this document)
 - Date: 2026-11-16
 
 ## Context
@@ -63,3 +63,9 @@ Implemented by `plans/2026-11-18_210831-rename-importe-column-to-movimientos.md`
 Header matching now expects `Movimientos` as the second cell: a tab with no header receives the `Fecha, Movimientos, Descripción, Cuenta` header under `RAW`, and a tab whose header matches appends normally. **No legacy alias exists**: a tab whose second cell is `Importe` is rejected by the existing fail-fast guard with the reset instruction (delete/archive the tab and `_sync`, or use a fresh spreadsheet); no migration code, CLI flag, or option was added. The `SheetRow` record component stays `importe` (internal, not user-visible) and the numeric semantics are unchanged: the amount is still serialized as a JSON number under the new column name.
 
 Scoping of the first 2026-11-18 amendment: its clauses "mixed tabs are accepted" and "a manual reset remains optional" now apply only to tabs that already carry the `Movimientos` header. For pre-rename tabs whose second cell is `Importe`, the reset is required: the header guard rejects them before any row is inspected, and the owner deletes/archives the tab (and `_sync`, or uses a fresh spreadsheet).
+
+## Amendment (2026-11-19): narrow `prependRows` exception for payroll
+
+Implemented by `plans/2026-11-19_142527-payroll-first-row-next-month.md` (GitHub issue #19; ADR-0011). The original text above is kept as history.
+
+The writer remains append-only for normal rows. `GoogleSheetsClient.prependRows` is the one narrow exception, used only for configured payroll rows: it inserts new rows at index 1 (`insertDimension`, `startIndex: 1`, `endIndex: 1+n`, `inheritFromBefore: false`) and `values.update`s only the newly inserted `A2:D` cells (`USER_ENTERED`); existing rows are shifted down by the insert, never value-rewritten. The header guard and the ledger-after-visible-write order are unchanged. This supersedes the "`PUT`/`updateValues` path is deleted" decision bullet and the corresponding "writer is append-only" consequence only for `prependRows`; any future broadening of `PUT`/row mutation requires another supersession. The original reset guidance above predates this feature: the owner's 2026-11-19 `fetch` returned ~90 days, so provider history is not fully re-fetched and a full reset can drop older history; do not use a full reset to migrate payroll rows (ADR-0011). See ADR-0011.

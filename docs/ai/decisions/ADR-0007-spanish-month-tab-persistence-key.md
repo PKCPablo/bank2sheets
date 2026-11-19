@@ -23,6 +23,15 @@ Enable Banking's API reference documents no ordering guarantee for `GET /account
 
 This amendment supersedes Decision bullet 5's parenthetical "(stable; same-day rows keep provider order)" — same-day rows now keep the caller's input order, which is reverse provider order. Consequences bullet 4 ("Ordering is batch-ascending only") is now incomplete: intra-day order is also defined, but only per batch. Risk: the provider direction is observed, not contractual — if Enable Banking changes ordering direction, same-day order flips and the reversal in `Main.sync` must be revisited. The chronological guarantee remains per-batch only: a late-arriving same-day row still lands at the end of the tab, after existing same-day rows. Original text below is kept as history (ADR-0008 amendment precedent).
 
+## Amendment (2026-11-19): configured payroll routing and year switch
+
+Implemented by `plans/2026-11-19_142527-payroll-first-row-next-month.md` (GitHub issue #19; ADR-0011). The original text above is kept as history. This amendment adds one configured exception to the month-tab routing key and changes the yearly switch timing only while that exception is enabled.
+
+- **Payroll routing key exception:** when `BANK2SHEETS_PAYROLL_CONCEPT` is set (non-blank), a positive credit whose normalized `Descripción` contains the concept (case-insensitive) is routed to the `M+1` tab where M = `YearMonth.from(madeOn)`, and inserted at row 2 of that tab. All other rows keep `tab = YearMonth.from(madeOn)`. With the concept blank the routing is exactly the original rule; `fetch` is unchanged.
+- **Placement exception:** a payroll row lands at row 2 (existing rows shift down) instead of at the end. This supersedes the "late-arriving rows land at the end" / "existing rows never rewritten" consequence for payroll rows only; existing rows are shifted, never value-rewritten, and normal rows remain append-only and date-ascending.
+- **Year switch:** with the feature enabled, switch `GOOGLE_SPREADSHEET_ID` before the January 1 sync, because a December payroll routes to `Enero <next year>`; the original February 1 timing remains the default when the feature is off. The first sync against the new spreadsheet can recreate prior-month tabs there during the provider's ~90-day window.
+- **Reference:** `decisions/ADR-0011-payroll-first-row-routing.md` (full decision) and the ADR-0008 dated amendment (narrow writer exception).
+
 ## Alternatives considered
 
 - **Keep `YYYY-MM` titles:** rejected by the owner's requested naming.
