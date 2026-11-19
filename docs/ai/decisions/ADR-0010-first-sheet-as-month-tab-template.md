@@ -45,3 +45,9 @@ Month tabs are created on demand with a bare `addSheet` request, so every new ta
 - Related: `docs/ai/decisions/ADR-0008-four-column-layout-hidden-dedupe-ledger.md` (four-column header contract and `A1:D1` guard, unchanged)
 - Related: `docs/ai/decisions/ADR-0009-warning-only-protection-for-closed-month-tabs.md` (closed-month protection, unchanged; do not protect the template)
 - User docs: `README.md` "Google Sheets layout"
+
+## Amendment (2026-11-19): template must carry the five-cell header
+
+Implemented by `plans/2026-11-19_190709-categorize-transactions.md` (GitHub issue #15; ADR-0012). The original text above is kept unchanged as history; this amendment supersedes its live `A1:D1` references.
+
+The canonical month-tab header is now five cells `Fecha, Movimientos, Descripción, Categoría, Cuenta` (ranges `A1:E` / `A1:E1` / `A2:E`; `Categoría` in column D, `Cuenta` in column E). A template must carry the five-cell header or every duplicated copy is rejected by the strict header guard with the reset instruction — a four-cell template header is copied verbatim by `duplicateSheet` and then fails the guard on every new tab. The owner must update the template's header to five columns or delete it as part of the one-time reset. The duplication mechanism, fallback, `insertSheetIndex`, ledger exclusion, and metadata caching are unchanged.

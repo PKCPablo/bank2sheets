@@ -1,6 +1,6 @@
 # ADR-0008: Four-column month tabs with DD/MM/YYYY dates and a hidden `_sync` dedupe ledger
 
-- Status: accepted (superseded in part by the dated Amendments (2026-11-18, 2026-11-19) at the end of this document)
+- Status: accepted (superseded in part by the dated Amendments (2026-11-18, 2026-11-19) at the end of this document; the 2026-11-19 five-column amendment below supersedes the four-column layout itself)
 - Date: 2026-11-16
 
 ## Context
@@ -69,3 +69,9 @@ Scoping of the first 2026-11-18 amendment: its clauses "mixed tabs are accepted"
 Implemented by `plans/2026-11-19_142527-payroll-first-row-next-month.md` (GitHub issue #19; ADR-0011). The original text above is kept as history.
 
 The writer remains append-only for normal rows. `GoogleSheetsClient.prependRows` is the one narrow exception, used only for configured payroll rows: it inserts new rows at index 1 (`insertDimension`, `startIndex: 1`, `endIndex: 1+n`, `inheritFromBefore: false`) and `values.update`s only the newly inserted `A2:D` cells (`USER_ENTERED`); existing rows are shifted down by the insert, never value-rewritten. The header guard and the ledger-after-visible-write order are unchanged. This supersedes the "`PUT`/`updateValues` path is deleted" decision bullet and the corresponding "writer is append-only" consequence only for `prependRows`; any future broadening of `PUT`/row mutation requires another supersession. The original reset guidance above predates this feature: the owner's 2026-11-19 `fetch` returned ~90 days, so provider history is not fully re-fetched and a full reset can drop older history; do not use a full reset to migrate payroll rows (ADR-0011). See ADR-0011.
+
+## Amendment (2026-11-19): five-column layout with `Categoría` in column D
+
+Implemented by `plans/2026-11-19_190709-categorize-transactions.md` (GitHub issue #15; ADR-0012). The original text above and the earlier amendments are kept unchanged as history; this amendment supersedes the four-column decision bullets, the four-column header-guard/reset instructions, and the `A1:D` / `A1:D1` / `A2:D` range references throughout.
+
+The visible month-tab layout is now five columns `Fecha, Movimientos, Descripción, Categoría, Cuenta`, with `Categoría` in column D (the deterministic classifier's output or the `Otros` fallback, ADR-0012) and `Cuenta` moved to column E. The ranges are `!A1:E` (append), `!A1:E1` (header guard), and `!A2:E` (payroll prepend). The strict header guard now expects exactly those five cells: a tab with no header receives the five-cell header, a matching tab appends normally, and a legacy four-column tab is rejected with the reset instruction — no legacy alias, no migration. The reset guidance applies to five-column tabs: delete/archive every month tab **and** `_sync` (or use a fresh spreadsheet) before the first sync of this version; if the first sheet is a template, update its header to five columns or delete it. The reset is destructive (the provider returns only ~90 days) and is a one-time owner-driven decision for this layout change, not a general migration strategy (ADR-0012). Everything else stands: `DD/MM/YYYY`→date-typed `Fecha` (per the first amendment), the `Movimientos` name, the hidden `_sync` ledger and its append order, the append-only writer with the narrow `prependRows` payroll exception, and warning-only protection.

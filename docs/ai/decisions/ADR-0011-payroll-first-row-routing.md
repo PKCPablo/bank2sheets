@@ -51,3 +51,9 @@ The real payroll description is the employer name, not the word "nómina" — an
 - Related: `docs/ai/decisions/ADR-0009-warning-only-protection-for-closed-month-tabs.md` (protection compatibility, unchanged)
 - Invariants: `docs/ai/architecture.md` (payroll routing bullet, append-only exception, yearly-switch timing)
 - User docs: `README.md` "Google Sheets layout" (payroll routing, enabling on an existing sheet, year switch)
+
+## Amendment (2026-11-19): five-column prepend range
+
+Implemented by `plans/2026-11-19_190709-categorize-transactions.md` (GitHub issue #15; ADR-0012). The original text above is kept unchanged as history; this amendment supersedes its live `A2:D` and `A1:D1` references.
+
+The payroll prepend now writes the newly inserted cells at `A2:E` (`values.update`, `USER_ENTERED`) because the visible layout is five columns `Fecha, Movimientos, Descripción, Categoría, Cuenta` — the inserted payroll row carries a `Categoría` in column D (the classifier's output or `Otros`) and `Cuenta` in column E. The header guard reads `A1:E1` and expects the five cells. The insert mechanics (`insertDimension` at index 1, rows shifted never rewritten), the ledger-after-visible-write order, routing to `YearMonth.from(madeOn).plusMonths(1)`, protection compatibility, and the January 1 switch timing are unchanged. The "Full tab/`_sync` reset as the migration path" alternative remains rejected for payroll migration; the one-time 2026-11-19 reset is a separate owner-driven layout reset (ADR-0012) and does not reopen resets as a general strategy.
