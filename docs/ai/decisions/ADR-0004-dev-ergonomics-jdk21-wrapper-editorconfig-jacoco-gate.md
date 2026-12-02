@@ -30,3 +30,8 @@ Adopt `scripts/mvn.ps1` and `scripts/run.ps1` as the canonical development entry
 ## Implementation note (2026-11-14)
 
 - JDK discovery no longer sorts `jdk-21*` directories by version. `scripts/jdk.ps1` returns the first working JDK 21+ candidate (active JDK 21+ `JAVA_HOME`, then any `jdk-21*` under `C:\Program Files\Java`, then a JDK 21+ `java` on `PATH`). `Get-JdkNameVersion` and the descending `Sort-Object` were removed; current docs say "a `jdk-21*` installation" instead of "the highest".
+
+## Implementation note (2026-12-02)
+
+- JDK discovery raised to **JDK 25+**: `scripts/jdk.ps1` resolves an active JDK 25+ `JAVA_HOME`, then a `jdk-25*` installation under `C:\Program Files\Java`, then a JDK 25+ `java` on `PATH`; `mvn.ps1` and `run.ps1` delegate to it. Local prerequisite installed 2026-12-02: Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25` (junction to `Eclipse Adoptium\jdk-25.0.5.10002-hotspot`); the machine's active `JAVA_HOME` (JDK 8) is correctly rejected.
+- Plugin versions at this baseline: Surefire 3.6.1, JaCoCo 0.8.16 (BUNDLE LINE ≥ 0.80 gate unchanged), shade 3.6.2. Validation: `mvn.ps1 -version` → Java 25.0.5.1; `mvn test` green (150 tests, JaCoCo line coverage 92.36%); `mvn package` + `run.ps1 help` OK.

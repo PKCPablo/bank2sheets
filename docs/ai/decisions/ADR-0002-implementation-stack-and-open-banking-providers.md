@@ -56,3 +56,10 @@ Key research facts (2026-08-04):
 - The earlier "Salt Edge free production tier (100 live connections)" statement refers to the 90-day Test status, not free production.
 - The Powens (ex Budget Insight) note for Trade Republic survives unchanged.
 - The `TransactionSource` seam and per-account provider selection still stand; the provider-selection factory keyed by `BANK2SHEETS_ACCOUNTS` is still pending in the follow-up plan.
+
+## Implementation note (2026-12-02, Java 25 / JUnit 6 baseline)
+
+- Toolchain baseline upgraded from Java 21 / JUnit 5 to **Java 25 LTS (Temurin 25.0.5.1)** with **JUnit Jupiter 6.1.3** imported via `org.junit:junit-bom:6.1.3`; **Gson 2.15.0** remains the only runtime dependency. Historical body above (Java 21, JUnit 5, Gson 2.11.0) is kept as-is.
+- Stable plugin versions: maven-surefire-plugin 3.6.1, JaCoCo 0.8.16 (BUNDLE LINE ≥ 0.80 gate unchanged), maven-shade-plugin 3.6.2; Maven 3.9.16.
+- GitHub Actions `sync.yml` bumped only `java-version: '21'` → `'25'`; `actions/checkout@v7` / `actions/setup-java@v6` majors are owned by issue #24, not this change.
+- Validation: `mvn test` green (150 tests, 0 failures, JaCoCo line coverage 92.36%), `mvn package` + `run.ps1 help` OK; human CI dispatch evidence still pending (one green `workflow_dispatch` run with no Node.js 20 / `setup-java v4` annotations).
