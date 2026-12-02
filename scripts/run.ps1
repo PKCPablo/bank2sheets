@@ -16,12 +16,12 @@ if (-not (Test-Path -LiteralPath $JarPath)) {
     exit 1
 }
 
-# Resolve a JDK 21+ (the machine default JAVA_HOME is JDK 8 and java is not on PATH).
+# Resolve a JDK 25+ (the machine default JAVA_HOME is JDK 8 and java is not on PATH).
 . (Join-Path $PSScriptRoot 'jdk.ps1')
 
-$javaExe = Find-Java21Exe
+$javaExe = Find-Java25Exe
 if (-not $javaExe) {
-    Write-Error "No JDK 21+ found. Install JDK 21+ or set JAVA_HOME (or PATH) to a JDK 21+ installation."
+    Write-Error "No JDK 25+ found. Install JDK 25+ or set JAVA_HOME (or PATH) to a JDK 25+ installation."
     exit 1
 }
 

@@ -2,20 +2,20 @@
 
 ## Project overview
 
-bank2sheets is a personal Java 21 CLI that fetches BBVA transactions through Open Banking (Enable Banking restricted production is the only provider per ADR-0005) and idempotently appends them to a per-month tab titled with the Spanish month name and year (e.g. `Enero 2026`, derived from each transaction's date, created on demand), with each month's new rows appended in ascending `Fecha` order — except positive credits matching the optional `BANK2SHEETS_PAYROLL_CONCEPT` substring, which are routed to the next month's tab and inserted at row 2 — and warning-protects month tabs once their month is over, in a Google Sheets spreadsheet; each row carries a source-account `Cuenta` column, and one bank account per spreadsheet is achieved by running one instance/fork per account (no routing configuration). It runs on demand (`connect` / `fetch` / `sync`), keeps credentials out of the repository, and has no frontend or database. Start with `README.md` for usage and `docs/ai/README.md` for routed durable memory; most agent work touches `src/main/java/bank2sheets/` (provider clients, Sheets client, config, CLI wiring) and its mirrored tests.
+bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Open Banking (Enable Banking restricted production is the only provider per ADR-0005) and idempotently appends them to a per-month tab titled with the Spanish month name and year (e.g. `Enero 2026`, derived from each transaction's date, created on demand), with each month's new rows appended in ascending `Fecha` order — except positive credits matching the optional `BANK2SHEETS_PAYROLL_CONCEPT` substring, which are routed to the next month's tab and inserted at row 2 — and warning-protects month tabs once their month is over, in a Google Sheets spreadsheet; each row carries a source-account `Cuenta` column, and one bank account per spreadsheet is achieved by running one instance/fork per account (no routing configuration). It runs on demand (`connect` / `fetch` / `sync`), keeps credentials out of the repository, and has no frontend or database. Start with `README.md` for usage and `docs/ai/README.md` for routed durable memory; most agent work touches `src/main/java/bank2sheets/` (provider clients, Sheets client, config, CLI wiring) and its mirrored tests.
 
 ## Project structure
 
 - `src/main/java/bank2sheets/` — `Main` CLI plus `config/` (env config, runtime state), `http/` (HTTP seam + `Rs256Jwt`), `model/` (`Account`, `Transaction`), `openbanking/` (`TransactionSource`, `ProviderSources` factory, `enablebanking/EnableBankingClient`), `sheets/` (`GoogleSheetsClient`, `SheetRow`).
 - `src/test/java/` — mirrors the main packages; fake HTTP backends plus unit and CLI tests.
-- `scripts/` — `mvn.ps1` (JDK 21 Maven wrapper) and `run.ps1` (loads the repo-root `.env`, resolves a JDK 21+ like `mvn.ps1`, runs the fat JAR); both share `jdk.ps1` (JDK 21+ discovery).
+- `scripts/` — `mvn.ps1` (JDK 25 Maven wrapper) and `run.ps1` (loads the repo-root `.env`, resolves a JDK 25+ like `mvn.ps1`, runs the fat JAR); both share `jdk.ps1` (JDK 25+ discovery).
 - `docs/ai/` — routed AI memory: `README.md` router, `architecture.md`, `decisions/`, `plans/`, `backlog/`, `logs/`.
 - `pom.xml`, `.editorconfig` — build and editor conventions.
 
 ## Setup & build
 
-- Prerequisites: Java 21 (JDK) and Maven 3.9.9.
-- `scripts/mvn.ps1` auto-detects a JDK 21+: it keeps an active JDK 21+ `JAVA_HOME` and otherwise selects a `jdk-21*` installation under `C:\Program Files\Java` (here Temurin 21.0.12 at `C:\Program Files\Java\jdk-21`). Build with:
+- Prerequisites: Java 25 (JDK) and Maven 3.9.9.
+- `scripts/mvn.ps1` auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (here Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25`). Build with:
 
   ```powershell
   .\scripts\mvn.ps1 test
@@ -23,7 +23,7 @@ bank2sheets is a personal Java 21 CLI that fetches BBVA transactions through Ope
   ```
 
   The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
-- Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync`; it loads `.env` from the repo root without printing values and resolves a JDK 21+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
+- Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync`; it loads `.env` from the repo root without printing values and resolves a JDK 25+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
 
 ## Testing
 

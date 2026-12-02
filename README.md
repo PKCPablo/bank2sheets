@@ -1,10 +1,10 @@
 # bank2sheets
 
-bank2sheets is a personal Java 21 command-line job that uses Open Banking to fetch transactions from a bank account (BBVA Spain by default, via Enable Banking) and syncs them idempotently to a Google Sheets spreadsheet. It runs on demand, never stores bank credentials, and stays minimal: no frontend, no database.
+bank2sheets is a personal Java 25 command-line job that uses Open Banking to fetch transactions from a bank account (BBVA Spain by default, via Enable Banking) and syncs them idempotently to a Google Sheets spreadsheet. It runs on demand, never stores bank credentials, and stays minimal: no frontend, no database.
 
 ## Requirements
 
-- Java 21 (JDK) and Maven 3.9.9
+- Java 25 (JDK) and Maven 3.9.9
 - A Google account (for the Cloud project and spreadsheet)
 - Online banking access for the ASPSP you link (BBVA Spain by default; you will complete an SCA authorization in the browser)
 - Optional: OpenSSL, only if your Enable Banking key is PKCS#1 (`-----BEGIN RSA PRIVATE KEY-----`) instead of PKCS#8
@@ -25,7 +25,7 @@ cd bank2sheets
 .\scripts\mvn.ps1 test
 ```
 
-The test run confirms your toolchain (JDK 21 + Maven) and ends with `BUILD SUCCESS`. See [Build](#build) for details.
+The test run confirms your toolchain (JDK 25 + Maven) and ends with `BUILD SUCCESS`. See [Build](#build) for details.
 
 ### 2. Create the Enable Banking application
 
@@ -138,7 +138,7 @@ To sync automatically every month via GitHub Actions, see [Scheduled sync (GitHu
 
 | Message | Fix |
 | --- | --- |
-| `No JDK 21+ found ...` | Install JDK 21+ or set `JAVA_HOME` to a JDK 21+ installation. |
+| `No JDK 25+ found ...` | Install JDK 25+ or set `JAVA_HOME` to a JDK 25+ installation. |
 | `JAR not found at ...` | Run `.\scripts\mvn.ps1 package` first. |
 | `ENABLE_BANKING_PRIVATE_KEY_B64 is not valid base64` | Re-encode the PEM file (step 4); the value must be a single line. |
 | `Cannot sign RS256 JWT (invalid PKCS#8 private key?)` | The key is not PKCS#8; convert it with `openssl pkcs8 -topk8 -nocrypt` (step 4). |
@@ -154,25 +154,25 @@ To sync automatically every month via GitHub Actions, see [Scheduled sync (GitHu
 
 ## Build
 
-Use the Maven wrapper, which auto-detects a JDK 21+: it keeps an active JDK 21+ `JAVA_HOME` and otherwise selects a `jdk-21*` installation under `C:\Program Files\Java` (the default `JAVA_HOME` on this machine points to JDK 8, which cannot compile with `maven.compiler.release=21`):
+Use the Maven wrapper, which auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (the default `JAVA_HOME` on this machine points to JDK 8, which cannot compile with `maven.compiler.release=25`):
 
 ```powershell
 .\scripts\mvn.ps1 test
 .\scripts\mvn.ps1 package
 ```
 
-If you prefer to run Maven directly, set the JDK 21 home per command as a fallback (this does not change your global environment):
+If you prefer to run Maven directly, set the JDK 25 home per command as a fallback (this does not change your global environment):
 
 ```powershell
-$env:JAVA_HOME='C:\Program Files\Java\jdk-21'; mvn test
-$env:JAVA_HOME='C:\Program Files\Java\jdk-21'; mvn package
+$env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn test
+$env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn package
 ```
 
 `mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%.
 
 ## Run
 
-Run from the repository root so the runtime state file lands next to `.gitignore`. Use the local runner, which loads `.env` (KEY=VALUE, never printed) when present, resolves a JDK 21+ (it keeps an active JDK 21+ `JAVA_HOME`, otherwise selects a `jdk-21*` installation under `C:\Program Files\Java`), and runs the fat JAR with it. For the full ordered setup, see [Set up from scratch](#set-up-from-scratch).
+Run from the repository root so the runtime state file lands next to `.gitignore`. Use the local runner, which loads `.env` (KEY=VALUE, never printed) when present, resolves a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME`, otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`), and runs the fat JAR with it. For the full ordered setup, see [Set up from scratch](#set-up-from-scratch).
 
 ```powershell
 .\scripts\run.ps1 help

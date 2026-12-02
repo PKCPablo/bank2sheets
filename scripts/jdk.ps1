@@ -1,5 +1,5 @@
 # scripts/jdk.ps1
-# Shared JDK 21+ discovery, dot-sourced by mvn.ps1 and run.ps1.
+# Shared JDK 25+ discovery, dot-sourced by mvn.ps1 and run.ps1.
 # The machine default JAVA_HOME points to JDK 8 and java may not be on PATH.
 
 $script:JdkRoot = 'C:\Program Files\Java'
@@ -19,21 +19,21 @@ function Get-JavaExeMajorVersion {
     return $null
 }
 
-function Find-Jdk21Home {
+function Find-Jdk25Home {
     if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
         $javaHomeExe = Join-Path $env:JAVA_HOME 'bin\java.exe'
-        if ((Get-JavaExeMajorVersion $javaHomeExe) -ge 21) {
+        if ((Get-JavaExeMajorVersion $javaHomeExe) -ge 25) {
             return $env:JAVA_HOME
         }
     }
 
     $candidates = @(
-        Get-ChildItem -LiteralPath $script:JdkRoot -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $script:JdkRoot -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue
     )
 
     foreach ($candidate in $candidates) {
         $candidateExe = Join-Path $candidate.FullName 'bin\java.exe'
-        if ((Get-JavaExeMajorVersion $candidateExe) -ge 21) {
+        if ((Get-JavaExeMajorVersion $candidateExe) -ge 25) {
             return $candidate.FullName
         }
     }
@@ -41,15 +41,15 @@ function Find-Jdk21Home {
     return $null
 }
 
-function Find-Java21Exe {
-    $jdkHome = Find-Jdk21Home
+function Find-Java25Exe {
+    $jdkHome = Find-Jdk25Home
     if ($jdkHome) {
         return Join-Path $jdkHome 'bin\java.exe'
     }
 
     $pathJava = (Get-Command java -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1).Source
-    if ((Get-JavaExeMajorVersion $pathJava) -ge 21) {
+    if ((Get-JavaExeMajorVersion $pathJava) -ge 25) {
         return $pathJava
     }
 
