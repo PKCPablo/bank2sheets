@@ -48,7 +48,7 @@ bank2sheets is a personal Java 21 CLI that fetches BBVA transactions through Ope
 
 - Never commit `.env`, credentials, service-account keys, or `bank2sheets-state.properties` (it holds the provider session id: `enablebanking.session_id`).
 - Do not add runtime dependencies beyond Gson without asking; no frontend, database, or formal architecture layer.
-- Scheduled sync runs via `.github/workflows/sync.yml` (monthly on the 1st and the 2nd at 06:00 UTC, `0 6 1 * *` + `0 6 2 * *` + `workflow_dispatch`; the 2nd is an automatic next-day retry after a bank allowance `429` and appends 0 rows (still spending one bank access) when the 1st already appended everything), using repository Actions secrets; it never runs `connect` (ephemeral runner, session id from the `ENABLE_BANKING_SESSION_ID` secret). Verified 2026-11-14 via `workflow_dispatch` (issue #4 closed).
+- Scheduled sync runs via `.github/workflows/sync.yml`, which is `workflow_dispatch`-only: the external dispatcher (cron-job.org, owner PAT with `Actions: Read and write`) calls the dispatch endpoint on the 1st and the 2nd at 06:00 UTC; the 2nd is an automatic next-day retry after a bank allowance `429` and appends 0 rows (still spending one bank access) when the 1st already appended everything. It uses repository Actions secrets and never runs `connect` (ephemeral runner, session id from the `ENABLE_BANKING_SESSION_ID` secret). There is no `schedule` trigger, so GitHub's 60-day scheduled-workflow deactivation does not apply (ADR-0013). Dispatch verified 2026-12-02 (cron-job.org HTTP 200 with `workflow_run_id`, run #15 success; issue #23).
 - Keep changes within the requested scope; record durable decisions in `docs/ai/` via the planner.
 
 ## Repository boundary
