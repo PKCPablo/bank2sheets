@@ -6,12 +6,12 @@
 
 ## Stack (ADR-0002)
 
-- Language: Java 21 LTS (Temurin). Java 25 LTS is an acceptable future upgrade.
+- Language: Java 25 LTS (Temurin).
 - Build: Maven single module + `maven-shade-plugin` → executable fat JAR (`java -jar bank2sheets.jar`).
 - No application framework (no Spring Boot). Plain Java.
 - HTTP: JDK `java.net.http.HttpClient`; JSON: Gson (smallest stable lib, no transitive deps; ponytail decision over Jackson).
 - Google Sheets: no official client library — stdlib `java.net.http.HttpClient` + stdlib RS256 service-account JWT (RFC 7523) + Gson. Auth with a Google service account (the spreadsheet is shared with its email). No interactive OAuth.
-- Testing: JUnit 5 (minimum).
+- Testing: JUnit 6 (minimum).
 - Execution: on-demand locally (`connect` / `fetch` / `sync` CLI) plus scheduled sync via `.github/workflows/sync.yml` (`workflow_dispatch`-only, ADR-0013; dispatched externally by cron-job.org on the 1st and the 2nd at 06:00 UTC; the 2nd is an automatic next-day retry after a bank allowance `429` and appends 0 rows (still spending one bank access) when the 1st already appended everything; Actions secrets; never runs `connect` — the ephemeral runner uses `ENABLE_BANKING_SESSION_ID` from secrets). Dispatch verified 2026-12-02 (cron-job.org HTTP 200 with `workflow_run_id`, run #15 success; issue #23).
 - Open Banking providers: the primary provider is **Enable Banking restricted production** (free, personal use, own linked accounts; ADR-0005, 2026-11-13), implemented behind the `TransactionSource` seam and selected by the `ProviderSources` factory. The Enable Banking sandbox was validated 2026-11-13 (`connect`/`fetch`; `sync` twice → 17 then 0 rows) and production real BBVA on 2026-11-14 (`fetch` 171 transactions; `sync` twice → 171 then 0 rows). Salt Edge V6 is a **discarded option** (ADR-0005); its fallback code was removed in GitHub issue #7 (it was sandbox-validated with a fake BBVA provider, but real BBVA was blocked there — `bbva_es` absent from the Service key catalog). Powens (ex Budget Insight) is the only aggregator verified for Trade Republic and is deferred until needed. GoCardless/Nordigen is not viable for new users (stopped onboarding, enterprise-only).
 
@@ -33,7 +33,7 @@ Sensitive and per-run values come exclusively from the environment; never commit
 
 Enable Banking contract: Open Banking Gateway API (`https://api.enablebanking.com`), RS256 JWT auth built from `ENABLE_BANKING_APP_ID` + the private key (`kid` = app id, TTL ≤ 1 h). Free restricted-production mode: personal, non-commercial use only, and only the accounts the owner links in the Enable Banking control panel are accessible; ASPSP rate limits apply and sessions need re-authorisation (fresh redirect/SCA) when they expire. The bank's background allowance is roughly 4 accesses per 24 h: once it is spent, `sync`/`fetch` fail with `HTTP 429` / `ASPSP_RATE_LIMIT_EXCEEDED` / `[HUB046]` — the actionable recovery is to wait ~6 hours or until the next day and retry (the externally scheduled 2nd-of-month dispatch retries automatically), or re-run `connect` to re-consent; do not loop retries, since each attempt spends the allowance. Configuring a label for every `BANK2SHEETS_ACCOUNTS` entry is the opt-in that reduces allowance spend: labelled configs skip the per-account `/sessions`/`/details` accesses. The `/aspsps` lookup and `/auth` flow are parameterized by the three optional ASPSP variables, with BBVA/ES/personal as defaults (BBVA Spain is the validated target; other ASPSPs are configurable but not owner-validated). `connect` uses an `http` loopback listener for sandbox redirects (bound before printing the auth URL) and a paste prompt for `https` production redirects (the `docs/callback.html` GitHub Pages page shows the `code`/`state`). Transaction ids are prefixed `eb:` (Enable Banking) so they stay stable and unique in the sheet.
 
-Local build note (machine-specific, revalidated 2026-11-14): Maven 3.9.9 defaults to JDK 8 (`JAVA_HOME` = `C:\Program Files\Java\jdk-1.8`). `scripts/mvn.ps1` keeps an active JDK 21+ `JAVA_HOME` and otherwise discovers a `jdk-21*` installation under `C:\Program Files\Java` (here Temurin 21.0.12 at `C:\Program Files\Java\jdk-21`), failing with a clear message when none exists.
+Local build note (machine-specific, revalidated 2026-12-02): Maven 3.9.16 defaults to JDK 8 (`JAVA_HOME` = `C:\Program Files\Java\jdk-1.8`). `scripts/mvn.ps1` keeps an active JDK 25+ `JAVA_HOME` and otherwise discovers a `jdk-25*` installation under `C:\Program Files\Java` (here Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25`), failing with a clear message when none exists.
 
 ## Boundaries
 
@@ -66,4 +66,4 @@ Local build note (machine-specific, revalidated 2026-11-14): Maven 3.9.9 default
 - Consent is AIS-only (`accounts` + `transactions`); PIS/transfers are never requested.
 - `bank2sheets-state.properties` holds only the provider state id (`enablebanking.session_id`; no credentials, no bank tokens) and is gitignored. A legacy `saltedge.connection_id` may persist in existing state files; it is never read and no migration runs.
 - `mvn test` enforces a JaCoCo 80% line-coverage gate (BUNDLE `LINE/COVEREDRATIO >= 0.80`).
-- Java 21 is required (`maven.compiler.release=21`).
+- Java 25 is required (`maven.compiler.release=25`).

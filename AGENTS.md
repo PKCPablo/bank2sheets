@@ -27,7 +27,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 ## Testing
 
-- Full suite: `.\scripts\mvn.ps1 test` — runs the JUnit 5 suite, writes the JaCoCo report at `target/site/jacoco/index.html`, and enforces an 80% line-coverage gate that fails the build below 80%.
+- Full suite: `.\scripts\mvn.ps1 test` — runs the JUnit 6 suite, writes the JaCoCo report at `target/site/jacoco/index.html`, and enforces an 80% line-coverage gate that fails the build below 80%.
 - Single test: `.\scripts\mvn.ps1 test '-Dtest=EnableBankingClientTest'` or `'-Dtest=EnableBankingClientTest#methodName'` (Maven Surefire).
 - No lint or typecheck command is configured; `.editorconfig` is the only style enforcement.
 
@@ -35,7 +35,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 - Follow `.editorconfig`: UTF-8, LF, final newline, no trailing whitespace; 4-space indent for Java/PowerShell, 2 for XML.
 - No formatter or linter plugin (no Spotless/Checkstyle). Match neighboring code and keep Javadoc on non-obvious contracts.
-- Runtime dependency: Gson 2.11.0 only; tests use JUnit 5. Prefer JDK stdlib HTTP/JWT helpers over new libraries.
+- Runtime dependency: Gson 2.15.0 only; tests use JUnit 6. Prefer JDK stdlib HTTP/JWT helpers over new libraries.
 
 ## Git workflow
 
