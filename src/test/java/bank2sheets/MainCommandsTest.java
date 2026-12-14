@@ -169,7 +169,7 @@ class MainCommandsTest {
         stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
         http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
                 {"transactions": [
-                  {"entry_reference": "ref-1", "credit_debit_indicator": "CRDT",
+                  {"entry_reference": "ref-1", "credit_debit_indicator": "DBIT",
                    "transaction_amount": {"amount": "1200.50", "currency": "EUR"},
                    "remittance_information": ["TRANSFERENCIAS // TRANSFERENCIA REALIZADA // GYM"],
                    "booking_date": "2026-08-01"}
@@ -190,7 +190,7 @@ class MainCommandsTest {
                 .findFirst().orElseThrow().body();
         assertEquals("'GYM", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(2).getAsString());
-        assertEquals("'Otros", JsonParser.parseString(appendBody).getAsJsonObject()
+        assertEquals("'Gym", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(3).getAsString());
         assertEquals("2026-08-01", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
@@ -254,7 +254,7 @@ class MainCommandsTest {
         String appendBody = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
                 .findFirst().orElseThrow().body();
-        assertEquals("'Nómina", JsonParser.parseString(appendBody).getAsJsonObject()
+        assertEquals("'Trabajo", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(3).getAsString());
         assertTrue(http.requests.stream()
                 .noneMatch(r -> r.url().endsWith("/details") || r.url().endsWith("/sessions")));
@@ -400,11 +400,11 @@ class MainCommandsTest {
         stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
         http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
                 {"transactions": [
-                  {"entry_reference": "ref-1", "credit_debit_indicator": "DRDT",
+                  {"entry_reference": "ref-1", "credit_debit_indicator": "DBIT",
                    "transaction_amount": {"amount": "10.00", "currency": "EUR"},
                    "remittance_information": ["Café"],
                    "booking_date": "2026-08-15"},
-                  {"entry_reference": "ref-2", "credit_debit_indicator": "DRDT",
+                  {"entry_reference": "ref-2", "credit_debit_indicator": "DBIT",
                    "transaction_amount": {"amount": "20.00", "currency": "EUR"},
                    "remittance_information": ["GYM"],
                    "booking_date": "2026-08-15"},
@@ -435,9 +435,11 @@ class MainCommandsTest {
         assertEquals("2026-08-15", rows.get(1).getAsJsonArray().get(0).getAsString());
         assertEquals("2026-08-15", rows.get(2).getAsJsonArray().get(0).getAsString());
         assertEquals("'Nómina", rows.get(0).getAsJsonArray().get(2).getAsString());
-        assertEquals("'Nómina", rows.get(0).getAsJsonArray().get(3).getAsString());
+        assertEquals("'Trabajo", rows.get(0).getAsJsonArray().get(3).getAsString());
         assertEquals("'GYM", rows.get(1).getAsJsonArray().get(2).getAsString());
+        assertEquals("'Gym", rows.get(1).getAsJsonArray().get(3).getAsString());
         assertEquals("'Café", rows.get(2).getAsJsonArray().get(2).getAsString());
+        assertEquals("'ComFuera", rows.get(2).getAsJsonArray().get(3).getAsString());
     }
 
     @Test
