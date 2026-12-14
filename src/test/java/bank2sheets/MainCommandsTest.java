@@ -22,7 +22,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.time.YearMonth;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -105,7 +104,7 @@ class MainCommandsTest {
         Path stateFile = tempDir.resolve("state.properties");
         AppConfig santander = new AppConfig("app-1", TestKeys.base64Pem(),
                 "http://127.0.0.1:8765/bank2sheets/callback", "", "Santander", "ES", "personal",
-                List.of(new AccountConfig("enablebanking", "uuid-1")), "");
+                new AccountConfig("enablebanking", "uuid-1"), "");
 
         Result result = runEnableBanking(http, stateFile, santander, "connect");
 
@@ -127,7 +126,7 @@ class MainCommandsTest {
         stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
         Path stateFile = tempDir.resolve("state.properties");
         AppConfig noAccounts = new AppConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", "", List.of());
+                "http://127.0.0.1:8765/bank2sheets/callback", "", null);
 
         Result result = runEnableBanking(http, stateFile, noAccounts, "connect");
 
@@ -213,60 +212,6 @@ class MainCommandsTest {
     }
 
     @Test
-    void enableBankingSyncLabelsRowsPerAccountAndStaysIdempotent() throws IOException {
-        FakeHttp http = new FakeHttp(EB_BASE);
-        stubSession(http, "[\"uuid-1\", \"uuid-2\"]");
-        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
-        stubAccountDetails(http, "uuid-2", "Cuenta Ahorro");
-        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", NOMINA_TRANSACTION_JSON);
-        http.stub("/accounts/uuid-2/transactions?transaction_status=BOOK", """
-                {"transactions": [
-                  {"entry_reference": "ref-2", "credit_debit_indicator": "DRDT",
-                   "transaction_amount": {"amount": "30.10", "currency": "EUR"},
-                   "remittance_information": ["Compra"],
-                   "booking_date": "2026-08-02"}
-                ]}
-                """);
-        FakeHttp sheets = SheetsTestSupport.fakeHttp();
-        stubSpreadsheetTitles(sheets, "Agosto 2026");
-        stubMonthSheet(sheets, "Agosto 2026");
-        Path stateFile = sessionState();
-        AppConfig cfg = new AppConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", "sess-eb-1",
-                List.of(new AccountConfig("enablebanking", "uuid-1"),
-                        new AccountConfig("enablebanking", "uuid-2")));
-        Main main = mainFor(cfg, http, sheets, stateFile);
-
-        Result first = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
-        assertEquals(0, first.exitCode());
-        assertTrue(first.stdout().contains("appended 2 new row(s)"));
-        List<String> appendBodies = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
-                .map(r -> r.body()).toList();
-        JsonArray values = JsonParser.parseString(appendBodies.get(0)).getAsJsonObject()
-                .getAsJsonArray("values");
-        assertEquals(2, values.size());
-        assertEquals("'Nómina", values.get(0).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Nominas", values.get(0).getAsJsonArray().get(4).getAsString());
-        assertEquals("'Otros", values.get(1).getAsJsonArray().get(3).getAsString());
-        assertEquals("'Cuenta Ahorro", values.get(1).getAsJsonArray().get(4).getAsString());
-
-        // Mark both appended TransactionIds as already present in the ledger, then sync again.
-        String ledgerBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
-                .findFirst().orElseThrow().body();
-        JsonArray ledgerValues = JsonParser.parseString(ledgerBody).getAsJsonObject().getAsJsonArray("values");
-        String firstId = ledgerValues.get(0).getAsJsonArray().get(1).getAsString();
-        String secondId = ledgerValues.get(1).getAsJsonArray().get(1).getAsString();
-        sheets.stub("/sheet-1/values/'_sync'!A:B",
-                "{\"values\": [[\"Agosto 2026\",\"" + firstId + "\"], [\"Agosto 2026\",\"" + secondId + "\"]]}");
-
-        Result second = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
-        assertEquals(0, second.exitCode());
-        assertTrue(second.stdout().contains("appended 0 new row(s), skipped 2 duplicate(s)"));
-    }
-
-    @Test
     void enableBankingSyncFallsBackToAccountIdWhenNameBlank() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");
@@ -301,7 +246,7 @@ class MainCommandsTest {
         Path stateFile = sessionState();
         AppConfig cfg = new AppConfig("app-1", TestKeys.base64Pem(),
                 "http://127.0.0.1:8765/bank2sheets/callback", "sess-eb-1",
-                List.of(new AccountConfig("enablebanking", "uuid-1", "Cuenta Nóminas")));
+                new AccountConfig("enablebanking", "uuid-1", "Cuenta Nóminas"));
         Main main = mainFor(cfg, http, sheets, stateFile);
 
         Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
@@ -491,92 +436,6 @@ class MainCommandsTest {
     }
 
     @Test
-    void enableBankingSyncReversesOrderPerAccount() throws IOException {
-        FakeHttp http = new FakeHttp(EB_BASE);
-        stubSession(http, "[\"uuid-1\", \"uuid-2\"]");
-        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
-        stubAccountDetails(http, "uuid-2", "Cuenta Ahorro");
-        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
-                {"transactions": [
-                  {"entry_reference": "ref-1b", "credit_debit_indicator": "DRDT",
-                   "transaction_amount": {"amount": "10.00", "currency": "EUR"},
-                   "remittance_information": ["u1-new"],
-                   "booking_date": "2026-08-15"},
-                  {"entry_reference": "ref-1a", "credit_debit_indicator": "DRDT",
-                   "transaction_amount": {"amount": "20.00", "currency": "EUR"},
-                   "remittance_information": ["u1-old"],
-                   "booking_date": "2026-08-15"}
-                ]}
-                """);
-        http.stub("/accounts/uuid-2/transactions?transaction_status=BOOK", """
-                {"transactions": [
-                  {"entry_reference": "ref-2b", "credit_debit_indicator": "DRDT",
-                   "transaction_amount": {"amount": "30.00", "currency": "EUR"},
-                   "remittance_information": ["u2-new"],
-                   "booking_date": "2026-08-16"},
-                  {"entry_reference": "ref-2a", "credit_debit_indicator": "DRDT",
-                   "transaction_amount": {"amount": "40.00", "currency": "EUR"},
-                   "remittance_information": ["u2-old"],
-                   "booking_date": "2026-08-16"}
-                ]}
-                """);
-        FakeHttp sheets = SheetsTestSupport.fakeHttp();
-        stubSpreadsheetTitles(sheets, "Agosto 2026");
-        stubMonthSheet(sheets, "Agosto 2026");
-        Path stateFile = sessionState();
-        AppConfig cfg = new AppConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", "sess-eb-1",
-                List.of(new AccountConfig("enablebanking", "uuid-1"),
-                        new AccountConfig("enablebanking", "uuid-2")));
-        Main main = mainFor(cfg, http, sheets, stateFile);
-
-        Result first = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
-        assertEquals(0, first.exitCode());
-        assertTrue(first.stdout().contains("appended 4 new row(s)"));
-        List<FakeHttp.Request> appends = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
-                .toList();
-        assertEquals(1, appends.size());
-        JsonArray rows = JsonParser.parseString(appends.get(0).body()).getAsJsonObject()
-                .getAsJsonArray("values");
-        assertEquals(4, rows.size());
-        assertEquals("2026-08-15", rows.get(0).getAsJsonArray().get(0).getAsString());
-        assertEquals("2026-08-15", rows.get(1).getAsJsonArray().get(0).getAsString());
-        assertEquals("2026-08-16", rows.get(2).getAsJsonArray().get(0).getAsString());
-        assertEquals("2026-08-16", rows.get(3).getAsJsonArray().get(0).getAsString());
-        assertEquals("'u1-old", rows.get(0).getAsJsonArray().get(2).getAsString());
-        assertEquals("'u1-new", rows.get(1).getAsJsonArray().get(2).getAsString());
-        assertEquals("'u2-old", rows.get(2).getAsJsonArray().get(2).getAsString());
-        assertEquals("'u2-new", rows.get(3).getAsJsonArray().get(2).getAsString());
-        assertEquals("'Cuenta Nominas", rows.get(0).getAsJsonArray().get(4).getAsString());
-        assertEquals("'Cuenta Nominas", rows.get(1).getAsJsonArray().get(4).getAsString());
-        assertEquals("'Cuenta Ahorro", rows.get(2).getAsJsonArray().get(4).getAsString());
-        assertEquals("'Cuenta Ahorro", rows.get(3).getAsJsonArray().get(4).getAsString());
-
-        // Ledger round trip: mark all four ids as present, then sync again appends nothing.
-        String ledgerBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
-                .findFirst().orElseThrow().body();
-        JsonArray ledgerValues = JsonParser.parseString(ledgerBody).getAsJsonObject().getAsJsonArray("values");
-        assertEquals(4, ledgerValues.size());
-        StringBuilder ledgerStub = new StringBuilder("{\"values\": [");
-        for (int i = 0; i < ledgerValues.size(); i++) {
-            if (i > 0) {
-                ledgerStub.append(", ");
-            }
-            ledgerStub.append("[\"Agosto 2026\",\"")
-                    .append(ledgerValues.get(i).getAsJsonArray().get(1).getAsString())
-                    .append("\"]");
-        }
-        ledgerStub.append("]}");
-        sheets.stub("/sheet-1/values/'_sync'!A:B", ledgerStub.toString());
-
-        Result second = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
-        assertEquals(0, second.exitCode());
-        assertTrue(second.stdout().contains("appended 0 new row(s), skipped 4 duplicate(s)"));
-    }
-
-    @Test
     void enableBankingSyncSkipsAppendForAllDuplicateMonth() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");
@@ -593,10 +452,6 @@ class MainCommandsTest {
         Result first = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
         assertEquals(0, first.exitCode());
         assertTrue(first.stdout().contains("appended 1 new row(s)"));
-        String appendBody = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method())
-                        && r.url().endsWith("/values/'Agosto%202026'!A1:E:append?valueInputOption=USER_ENTERED"))
-                .findFirst().orElseThrow().body();
         String ledgerBody = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
                         && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
@@ -937,7 +792,7 @@ class MainCommandsTest {
         FakeHttp http = new FakeHttp(EB_BASE);
         Path stateFile = tempDir.resolve("state.properties");
         AppConfig noCredentials = new AppConfig("", "", "", "",
-                List.of(new AccountConfig("enablebanking", "uuid-1")));
+                new AccountConfig("enablebanking", "uuid-1"));
 
         Result result = runEnableBanking(http, stateFile, noCredentials, "connect");
 
@@ -962,12 +817,12 @@ class MainCommandsTest {
         FakeHttp http = new FakeHttp(EB_BASE);
         Path stateFile = tempDir.resolve("state.properties");
         AppConfig noAccounts = new AppConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", "", List.of());
+                "http://127.0.0.1:8765/bank2sheets/callback", "", null);
 
         Result result = runEnableBanking(http, stateFile, noAccounts, "fetch");
 
         assertEquals(1, result.exitCode());
-        assertTrue(result.stderr().contains("no accounts configured"));
+        assertTrue(result.stderr().contains("no account configured"));
     }
 
     @Test
@@ -1071,7 +926,7 @@ class MainCommandsTest {
     private static AppConfig enableBankingConfig(String sessionId, String payrollConcept) {
         return new AppConfig("app-1", TestKeys.base64Pem(),
                 "http://127.0.0.1:8765/bank2sheets/callback", sessionId, "", "", "",
-                List.of(new AccountConfig("enablebanking", "uuid-1")), payrollConcept);
+                new AccountConfig("enablebanking", "uuid-1"), payrollConcept);
     }
 
     /** Writes the runtime state file with the Enable Banking session id and returns its path. */

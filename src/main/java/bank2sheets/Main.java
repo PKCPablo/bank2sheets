@@ -16,7 +16,6 @@ import java.io.Console;
 import java.nio.file.Path;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -43,7 +42,7 @@ public final class Main {
 
             Commands:
               connect   Authorize a bank account (one-time AIS-only consent)
-              fetch     Fetch transactions for the configured accounts and print them as JSON
+              fetch     Fetch transactions for the configured account and print them as JSON
               sync      Fetch transactions and sync new ones to Google Sheets (idempotent)
               help      Show this help
 
@@ -54,9 +53,8 @@ public final class Main {
               ENABLE_BANKING_ASPSP_NAME, ENABLE_BANKING_ASPSP_COUNTRY, ENABLE_BANKING_PSU_TYPE
                                     (optional bank selection; default BBVA/ES/personal)
             Shared:
-              BANK2SHEETS_ACCOUNTS  comma-separated provider:accountId entries
-                                    (e.g. enablebanking:<uuid>);
-                                    all entries must use one provider
+              BANK2SHEETS_ACCOUNTS  single provider:accountId[:label] entry
+                                    (e.g. enablebanking:<uuid>)
               GOOGLE_SERVICE_ACCOUNT_B64, GOOGLE_SPREADSHEET_ID (required for `sync`)
             """;
 
@@ -170,7 +168,7 @@ public final class Main {
         }
     }
 
-    /** Fetches transactions for every configured account and prints them as JSON lines. */
+    /** Fetches transactions for the configured account and prints them as JSON lines. */
     private int fetch() {
         AppConfig resolved = requireFetchConfig("fetch");
         if (resolved == null) {
@@ -178,15 +176,13 @@ public final class Main {
         }
         try {
             TransactionSource source = sources.apply(resolved);
-            Map<String, String> names = accountLabels(resolved, source);
-            for (AccountConfig account : resolved.accounts()) {
-                List<Transaction> transactions = source.fetchTransactions(account.providerAccountId());
-                String name = accountLabel(account, names);
-                System.out.println("Account " + account.providerAccountId() + " (" + name + "): "
-                        + transactions.size() + " transaction(s)");
-                for (Transaction transaction : transactions) {
-                    System.out.println(toJson(transaction));
-                }
+            AccountConfig account = resolved.account();
+            List<Transaction> transactions = source.fetchTransactions(account.providerAccountId());
+            String name = displayName(account, source);
+            System.out.println("Account " + account.providerAccountId() + " (" + name + "): "
+                    + transactions.size() + " transaction(s)");
+            for (Transaction transaction : transactions) {
+                System.out.println(toJson(transaction));
             }
             return 0;
         } catch (Bank2SheetsException | IllegalStateException e) {
@@ -212,8 +208,8 @@ public final class Main {
      */
     private AppConfig requireFetchConfig(String command) {
         AppConfig cfg = config.get();
-        if (cfg.accounts().isEmpty()) {
-            System.err.println(command + ": no accounts configured; set BANK2SHEETS_ACCOUNTS "
+        if (cfg.account() == null) {
+            System.err.println(command + ": no account configured; set BANK2SHEETS_ACCOUNTS "
                     + "(e.g. enablebanking:<uuid>)");
             return null;
         }
@@ -226,12 +222,12 @@ public final class Main {
     }
 
     /**
-     * Fetches transactions for every configured account and appends the ones not
+     * Fetches transactions for the configured account and appends the ones not
      * already present in their month tab. Each row is routed to the tab titled
      * with the Spanish month name and year (e.g. {@code Enero 2026}, from
      * {@code madeOn()}) and labeled with the source account (configured label,
      * else provider display name, falling back to the account id); tabs are
-     * created on demand. When every configured account has a label, the
+     * created on demand. When the account has a label, the
      * {@code listAccounts()} session/details calls are skipped entirely. Each
      * month's new rows are appended in ascending {@code Fecha} order. Dedupe is
      * exact on the transaction id against the hidden {@code _sync} ledger (per
@@ -261,31 +257,29 @@ public final class Main {
         try {
             GoogleSheetsClient sheetsClient = sheets.get();
             TransactionSource source = sources.apply(resolved);
-            Map<String, String> labels = accountLabels(resolved, source);
+            AccountConfig account = resolved.account();
+            String label = displayName(account, source);
             String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
             Set<String> seen = new HashSet<>();
             int fetched = 0;
-            for (AccountConfig account : resolved.accounts()) {
-                String label = accountLabel(account, labels);
-                List<Transaction> accountTransactions = source.fetchTransactions(account.providerAccountId());
-                // The provider lists newest first; reverse so same-date rows read chronologically.
-                for (Transaction transaction : accountTransactions.reversed()) {
-                    fetched++;
-                    if (!seen.add(transaction.id())) {
-                        continue;
-                    }
-                    String categoria = classifier.categorize(transaction);
-                    SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
-                            transaction.description(), label, transaction.id(), categoria);
-                    if (isPayroll(transaction, payrollConcept)) {
-                        payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
-                                m -> new ArrayList<>()).add(row);
-                    } else {
-                        byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()),
-                                m -> new ArrayList<>()).add(row);
-                    }
+            List<Transaction> accountTransactions = source.fetchTransactions(account.providerAccountId());
+            // The provider lists newest first; reverse so same-date rows read chronologically.
+            for (Transaction transaction : accountTransactions.reversed()) {
+                fetched++;
+                if (!seen.add(transaction.id())) {
+                    continue;
+                }
+                String categoria = classifier.categorize(transaction);
+                SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
+                        transaction.description(), label, transaction.id(), categoria);
+                if (isPayroll(transaction, payrollConcept)) {
+                    payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
+                            m -> new ArrayList<>()).add(row);
+                } else {
+                    byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()),
+                            m -> new ArrayList<>()).add(row);
                 }
             }
             int appended = appendNew(sheetsClient, payrollByMonth, true)
@@ -337,29 +331,22 @@ public final class Main {
         return appended;
     }
 
-    /** Configured label, else provider display name, else the provider account id. */
-    private static String accountLabel(AccountConfig account, Map<String, String> names) {
-        String label = account.label();
-        if (label.isBlank()) {
-            label = names.getOrDefault(account.providerAccountId(), "");
-        }
-        return label.isBlank() ? account.providerAccountId() : label;
-    }
-
     /**
-     * Account id -> display name from one {@code listAccounts()} call, or an
-     * empty map when every configured account already has a label (so no
-     * session/details accesses are spent).
+     * Display name for the single configured account: the configured label when
+     * non-blank (no provider calls spent), else the provider display name from
+     * one {@code listAccounts()} lookup, falling back to the account id.
      */
-    private static Map<String, String> accountLabels(AppConfig cfg, TransactionSource source) {
-        if (cfg.accounts().stream().noneMatch(account -> account.label().isBlank())) {
-            return Map.of();
+    private static String displayName(AccountConfig account, TransactionSource source) {
+        String label = account.label();
+        if (!label.isBlank()) {
+            return label;
         }
-        Map<String, String> names = new HashMap<>();
-        for (Account account : source.listAccounts()) {
-            names.put(account.id(), account.name());
-        }
-        return names;
+        String name = source.listAccounts().stream()
+                .filter(a -> a.id().equals(account.providerAccountId()))
+                .map(Account::name)
+                .findFirst()
+                .orElse("");
+        return name.isBlank() ? account.providerAccountId() : name;
     }
 
     private static String toJson(Transaction transaction) {

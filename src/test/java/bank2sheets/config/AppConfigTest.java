@@ -2,12 +2,12 @@ package bank2sheets.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bank2sheets.Bank2SheetsException;
 
-import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -24,51 +24,56 @@ class AppConfigTest {
         assertEquals("", config.enableBankingAspspName());
         assertEquals("", config.enableBankingAspspCountry());
         assertEquals("", config.enableBankingPsuType());
-        assertTrue(config.accounts().isEmpty());
+        assertTrue(config.account() == null);
     }
 
     @Test
     void parsesSingleEnableBankingAccount() {
         assertEquals(
-                List.of(new AccountConfig("enablebanking", "uuid-1")),
-                AppConfig.parseAccounts("enablebanking:uuid-1"));
+                new AccountConfig("enablebanking", "uuid-1"),
+                AppConfig.parseAccount("enablebanking:uuid-1"));
     }
 
     @Test
-    void parsesMultipleAccountsAndToleratesWhitespace() {
-        assertEquals(
-                List.of(
-                        new AccountConfig("enablebanking", "uuid-1"),
-                        new AccountConfig("enablebanking", "uuid-2")),
-                AppConfig.parseAccounts(" enablebanking:uuid-1 , enablebanking:uuid-2 ,"));
+    void blankAndTrailingCommaValuesParseAsNoAccount() {
+        assertNull(AppConfig.parseAccount(""));
+        assertNull(AppConfig.parseAccount("   "));
+        assertNull(AppConfig.parseAccount(" , ,"));
+    }
+
+    @Test
+    void rejectsMultipleEntries() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> AppConfig.parseAccount(" enablebanking:uuid-1 , enablebanking:uuid-2 ,"));
+        assertTrue(error.getMessage().contains("only one account"));
     }
 
     @Test
     void parsesAccountLabel() {
         assertEquals(
-                List.of(new AccountConfig("enablebanking", "uuid-1", "Cuenta Nóminas")),
-                AppConfig.parseAccounts("enablebanking:uuid-1:Cuenta Nóminas"));
+                new AccountConfig("enablebanking", "uuid-1", "Cuenta Nóminas"),
+                AppConfig.parseAccount("enablebanking:uuid-1:Cuenta Nóminas"));
     }
 
     @Test
     void rejectsMissingAccountIdWithLabel() {
-        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccounts("enablebanking::Label"));
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccount("enablebanking::Label"));
     }
 
     @Test
     void rejectsEntryWithoutProviderSeparator() {
-        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccounts("uuid-1"));
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccount("uuid-1"));
     }
 
     @Test
     void rejectsEntryWithMissingAccountId() {
-        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccounts("enablebanking:"));
+        assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccount("enablebanking:"));
     }
 
     @Test
     void rejectsUnsupportedProvider() {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> AppConfig.parseAccounts("powens:uuid-1"));
+                () -> AppConfig.parseAccount("powens:uuid-1"));
         assertEquals("Unsupported provider: powens", error.getMessage());
     }
 
@@ -105,7 +110,7 @@ class AppConfigTest {
         assertEquals(" Santander ", config.enableBankingAspspName());
         assertEquals("es", config.enableBankingAspspCountry());
         assertEquals("Personal", config.enableBankingPsuType());
-        assertEquals(List.of(new AccountConfig("enablebanking", "uuid-1")), config.accounts());
+        assertEquals(new AccountConfig("enablebanking", "uuid-1"), config.account());
         EnableBankingConfig ebConfig = config.enableBankingConfig();
         assertEquals("Santander", ebConfig.aspspName());
         assertEquals("ES", ebConfig.aspspCountry());

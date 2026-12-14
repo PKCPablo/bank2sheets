@@ -1,8 +1,6 @@
 package bank2sheets.config;
 
 import bank2sheets.Bank2SheetsException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -10,8 +8,8 @@ import java.util.Map;
  * connection state are read at runtime and never stored in the repository; the
  * variable names are documented in the README configuration table.
  *
- * <p>{@code BANK2SHEETS_ACCOUNTS} holds comma-separated {@code provider:accountId[:label]}
- * entries; all entries must use the {@code enablebanking} provider.
+ * <p>{@code BANK2SHEETS_ACCOUNTS} holds a single {@code provider:accountId[:label]}
+ * entry using the {@code enablebanking} provider (blank = no account configured).
  *
  * <p>The optional {@code ENABLE_BANKING_ASPSP_NAME}, {@code ENABLE_BANKING_ASPSP_COUNTRY}
  * and {@code ENABLE_BANKING_PSU_TYPE} variables configure the target ASPSP; blank values
@@ -29,19 +27,18 @@ public record AppConfig(
         String enableBankingAspspName,
         String enableBankingAspspCountry,
         String enableBankingPsuType,
-        List<AccountConfig> accounts,
+        AccountConfig account,
         String payrollConcept) {
 
     /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal) and the payroll concept (off). */
     public AppConfig(String enableBankingAppId, String enableBankingPrivateKeyB64,
             String enableBankingRedirectUrl, String enableBankingSessionId,
-            List<AccountConfig> accounts) {
+            AccountConfig account) {
         this(enableBankingAppId, enableBankingPrivateKeyB64, enableBankingRedirectUrl,
-                enableBankingSessionId, "", "", "", accounts, "");
+                enableBankingSessionId, "", "", "", account, "");
     }
 
     public AppConfig {
-        accounts = List.copyOf(accounts);
     }
 
     public static AppConfig fromEnv() {
@@ -52,17 +49,17 @@ public record AppConfig(
     public AppConfig withProviderState(String sessionId) {
         return new AppConfig(enableBankingAppId, enableBankingPrivateKeyB64,
                 enableBankingRedirectUrl, sessionId, enableBankingAspspName,
-                enableBankingAspspCountry, enableBankingPsuType, accounts, payrollConcept);
+                enableBankingAspspCountry, enableBankingPsuType, account, payrollConcept);
     }
 
     /**
-     * The provider to use: the first entry of {@code BANK2SHEETS_ACCOUNTS} when
-     * accounts are configured, otherwise inferred from the Enable Banking
-     * credentials. Throws when neither accounts nor credentials are configured.
+     * The provider to use: the configured account's provider when
+     * {@code BANK2SHEETS_ACCOUNTS} is set, otherwise inferred from the Enable
+     * Banking credentials. Throws when neither is configured.
      */
     public String provider() {
-        if (!accounts.isEmpty()) {
-            return accounts.get(0).provider();
+        if (account != null) {
+            return account.provider();
         }
         if (!enableBankingAppId.isBlank()) {
             return "enablebanking";
@@ -93,22 +90,28 @@ public record AppConfig(
                 env.getOrDefault("ENABLE_BANKING_ASPSP_NAME", ""),
                 env.getOrDefault("ENABLE_BANKING_ASPSP_COUNTRY", ""),
                 env.getOrDefault("ENABLE_BANKING_PSU_TYPE", ""),
-                parseAccounts(env.getOrDefault("BANK2SHEETS_ACCOUNTS", "")),
+                parseAccount(env.getOrDefault("BANK2SHEETS_ACCOUNTS", "")),
                 env.getOrDefault("BANK2SHEETS_PAYROLL_CONCEPT", ""));
     }
 
     /**
-     * Parses {@code provider:accountId[:label]} entries separated by commas.
-     * The optional label is trimmed and may contain spaces or colons (commas
-     * still separate entries). Empty entries are ignored; malformed entries and
+     * Parses the single {@code provider:accountId[:label]} entry. The optional
+     * label is trimmed and may contain spaces or colons. Blank/whitespace-only
+     * values and trailing commas parse as no account; more than one non-empty
+     * entry fails fast (only one account is supported). Malformed entries and
      * unsupported providers fail fast.
      */
-    static List<AccountConfig> parseAccounts(String raw) {
-        List<AccountConfig> accounts = new ArrayList<>();
-        for (String entry : raw.split(",")) {
+    static AccountConfig parseAccount(String raw) {
+        String[] entries = raw.split(",", -1);
+        AccountConfig parsed = null;
+        for (String entry : entries) {
             String trimmed = entry.trim();
             if (trimmed.isEmpty()) {
                 continue;
+            }
+            if (parsed != null) {
+                throw new IllegalArgumentException(
+                        "BANK2SHEETS_ACCOUNTS supports only one account (provider:accountId[:label]); found multiple entries");
             }
             String[] parts = trimmed.split(":", 3);
             if (parts.length < 2 || parts[0].isBlank() || parts[1].isBlank()) {
@@ -121,8 +124,8 @@ public record AppConfig(
             if (!"enablebanking".equals(provider)) {
                 throw new IllegalArgumentException("Unsupported provider: " + provider);
             }
-            accounts.add(new AccountConfig(provider, accountId, label));
+            parsed = new AccountConfig(provider, accountId, label);
         }
-        return List.copyOf(accounts);
+        return parsed;
     }
 }
