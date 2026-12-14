@@ -386,25 +386,51 @@ class GoogleSheetsClientTest {
     }
 
     @Test
-    void appendRowsRejectsFiveColumnHeaderWithCuenta() {
+    void appendRowsAcceptsOwnerColumnsBeyondCategory() {
+        FakeHttp http = SheetsTestSupport.fakeHttp();
+        SheetsTestSupport.stubExistingMonth(http, "Agosto 2026", SheetsTestSupport.HEADER_JSON);
+        http.stub("/sheet-1/values/'_sync'!A2:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
+        GoogleSheetsClient client = client(http);
+
+        client.appendRows(YearMonth.of(2026, 8), List.of(
+                new SheetRow(LocalDate.of(2026, 8, 1), new BigDecimal("100"), "Nomina", "t1", "Otros")));
+
+        // The guard probes exactly A1:D1; no request reads or writes column E+.
+        assertTrue(http.requests.stream().anyMatch(r -> r.url().endsWith("'Agosto%202026'!A1:D1")));
+        assertTrue(http.requests.stream().noneMatch(r -> r.url().contains("!A1:E1")));
+        // Visible append and _sync ledger append were both sent.
+        FakeHttp.Request visibleAppend = http.requests.stream()
+                .filter(r -> r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        JsonArray values = JsonParser.parseString(visibleAppend.body()).getAsJsonObject().getAsJsonArray("values");
+        assertEquals(1, values.size());
+        assertEquals(4, values.get(0).getAsJsonArray().size());
+        assertTrue(http.requests.stream().anyMatch(r ->
+                r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW")));
+    }
+
+    @Test
+    void appendRowsRejectsWrongFourCellHeader() {
         FakeHttp http = SheetsTestSupport.fakeHttp();
         SheetsTestSupport.stubExistingMonth(http, "Agosto 2026",
-                "{\"values\":[[\"Fecha\",\"Movimientos\",\"Descripción\",\"Categoría\",\"Cuenta\"]]}");
+                "{\"values\":[[\"Fecha\",\"Descripción\",\"Importe\",\"Moneda\"]]}");
         http.stub("/sheet-1/values/'_sync'!A2:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
         GoogleSheetsClient client = client(http);
 
         Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
                 () -> client.appendRows(YearMonth.of(2026, 8), List.of(
                         new SheetRow(LocalDate.of(2026, 8, 1), new BigDecimal("100"), "Nomina", "t1", "Otros"))));
-        assertTrue(error.getMessage().contains("four-column"));
+        assertTrue(error.getMessage().contains("unexpected header"));
         assertTrue(error.getMessage().contains("Fecha"));
         assertTrue(error.getMessage().contains("Movimientos"));
         assertTrue(error.getMessage().contains("Descripción"));
         assertTrue(error.getMessage().contains("Categoría"));
         assertTrue(error.getMessage().contains("_sync"));
-        // Nothing was appended to the legacy tab and no format call was sent.
+        // Nothing was appended to the tab and no format call was sent.
         assertTrue(http.requests.stream().noneMatch(r ->
                 r.url().endsWith("/values/'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED")));
+        assertTrue(http.requests.stream().noneMatch(r ->
+                r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW")));
         assertTrue(http.requests.stream().noneMatch(r -> r.body() != null && r.body().contains("repeatCell")));
     }
 
@@ -509,7 +535,7 @@ class GoogleSheetsClientTest {
         FakeHttp http = SheetsTestSupport.fakeHttp();
         SheetsTestSupport.stubSheetTitles(http, "Agosto 2026", "_sync");
         http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
-        http.stub("/sheet-1/values/'Agosto%202026'!A1:E1", SheetsTestSupport.HEADER_JSON);
+        http.stub("/sheet-1/values/'Agosto%202026'!A1:D1", SheetsTestSupport.HEADER_JSON);
         http.stub("/sheet-1/values/'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED", 500, "{\"error\":{\"message\":\"boom\"}}");
         http.stub("/sheet-1/values/'_sync'!A:B", "{}");
         GoogleSheetsClient client = client(http);
@@ -667,7 +693,7 @@ class GoogleSheetsClientTest {
         SheetsTestSupport.stubSheetTitles(http, title, "_sync");
         SheetsTestSupport.stubLedgerRead(http, "{}");
         String encoded = title.replace(" ", "%20");
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:E1", headerJson);
+        http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1/values/'" + encoded + "'!A2:D?valueInputOption=USER_ENTERED",
@@ -773,7 +799,7 @@ class GoogleSheetsClientTest {
     void prependRowsRejectsLegacyHeader() {
         FakeHttp http = SheetsTestSupport.fakeHttp();
         stubPrependMonth(http, "Septiembre 2026",
-                "{\"values\":[[\"Fecha\",\"Descripción\",\"Importe\",\"Moneda\",\"TransactionId\",\"Cuenta\"]]}");
+                "{\"values\":[[\"Fecha\",\"Descripción\",\"Importe\",\"Moneda\"]]}");
         GoogleSheetsClient client = client(http);
 
         Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
@@ -876,7 +902,7 @@ class GoogleSheetsClientTest {
         SheetsTestSupport.stubLedgerRead(http, "{}");
         http.stub("/sheet-1:batchUpdate",
                 "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Septiembre 2026\"}}}]}");
-        http.stub("/sheet-1/values/'Septiembre%202026'!A1:E1", "{}");
+        http.stub("/sheet-1/values/'Septiembre%202026'!A1:D1", "{}");
         http.stub("/sheet-1/values/'Septiembre%202026'!A1:D:append?valueInputOption=RAW",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",

@@ -690,7 +690,7 @@ class MainCommandsTest {
         // Override the plain batchUpdate reply so the duplicateSheet create records sheetId 42.
         sheets.stub("/sheet-1:batchUpdate",
                 "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42,\"title\":\"Septiembre 2026\"}}}]}");
-        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:E1", "{}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D1", "{}");
         sheets.stub("/sheet-1/values/'Septiembre%202026'!A1:D:append?valueInputOption=RAW",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
@@ -999,7 +999,7 @@ class MainCommandsTest {
     /** Stubs one existing month tab: header row, empty ledger, and a successful append. */
     private static void stubMonthSheet(FakeHttp sheets, String title) {
         String encoded = title.replace(" ", "%20");
-        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:E1", SheetsTestSupport.HEADER_JSON);
+        sheets.stub("/sheet-1/values/'" + encoded + "'!A1:D1", SheetsTestSupport.HEADER_JSON);
         stubLedger(sheets, "{}");
         sheets.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");

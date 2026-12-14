@@ -96,7 +96,7 @@ public final class SheetsTestSupport {
         stubSheetTitles(http, title, "_sync");
         stubLedgerRead(http, "{}");
         String encoded = title.replace(" ", "%20");
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:E1", headerJson);
+        http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");

@@ -55,10 +55,12 @@ import java.util.Set;
  * batch is sorted by {@code Fecha} ascending (stable, so same-date rows keep
  * the caller's input order — the caller supplies reverse provider order). The header row is written once per tab when missing, with
  * {@code valueInputOption=RAW}; a tab whose existing header does not match the
- * four expected cells (e.g. a legacy five-column tab with {@code Cuenta}) fails
- * fast with a reset instruction instead of being migrated. Existing rows
+ * four expected cells (e.g. a legacy {@code Importe}-era header) fails
+ * fast with a reset instruction instead of being migrated. The header guard
+ * probes only {@code A1:D1}: owner-managed columns beyond D (E and later) are
+ * ignored and never read or written. Existing rows
  * written by older versions as {@code DD/MM/YYYY} text stay text: the only
- * existing-row read is the {@code A1:E1} header check, so a matching
+ * existing-row read is the {@code A1:D1} header check, so a matching
  * four-column header with older text-date rows is accepted and no row
  * migration runs. Dedupe uses a
  * hidden {@code _sync} helper tab
@@ -83,7 +85,7 @@ public final class GoogleSheetsClient {
     private static final String RANGE_SUFFIX = "!A1:D";
     /** Update range for {@link #prependRows}: the inserted rows start at row 2. */
     private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
-    private static final String HEADER_RANGE_SUFFIX = "!A1:E1";
+    private static final String HEADER_RANGE_SUFFIX = "!A1:D1";
     private static final String RAW = "RAW";
     /** Visible rows: USER_ENTERED parses the ISO Fecha into a date cell; escaped text stays literal. */
     private static final String USER_ENTERED = "USER_ENTERED";
@@ -170,10 +172,10 @@ public final class GoogleSheetsClient {
      * When the tab has no header yet, the header row is written first with
      * {@code valueInputOption=RAW} so a fresh tab gets the expected columns.
      * A tab whose existing header does not match the four expected cells (e.g.
-     * a legacy five-column tab with {@code Cuenta}) fails fast with a reset
+     * a legacy {@code Importe}-era header) fails fast with a reset
      * instruction; nothing is appended to it. Existing rows written by older
      * versions as {@code DD/MM/YYYY} text stay text: the only existing-row read
-     * is the {@code A1:E1} header check, so a matching four-column header with
+     * is the {@code A1:D1} header check, so a matching four-column header with
      * older text-date rows is accepted and no row migration runs. Empty input
      * does nothing (no HTTP calls). After the visible append succeeds, one
      * {@code [Tab, TransactionId]} pair per row is appended to the hidden
@@ -283,12 +285,12 @@ public final class GoogleSheetsClient {
     }
 
     /**
-     * Reads the tab's {@code A1:E1} header row (one column wider than the
-     * written layout so extra columns are detected): writes the canonical header
-     * with {@code valueInputOption=RAW} when missing, or validates the four
-     * expected cells and fails fast with a reset instruction on a mismatch
-     * (e.g. a legacy five-column tab with {@code Cuenta}) before anything is
-     * written to the tab.
+     * Reads the tab's {@code A1:D1} header row (exactly the four written
+     * columns; owner-managed columns beyond D are ignored and left untouched):
+     * writes the canonical header with {@code valueInputOption=RAW} when
+     * missing, or validates the four expected cells and fails fast with a reset
+     * instruction on a mismatch (e.g. a legacy {@code Importe}-era header)
+     * before anything is written to the tab.
      */
     private void ensureHeader(String token, String sheet) {
         String sheetPrefix = quoted(sheet);
