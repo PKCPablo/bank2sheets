@@ -191,15 +191,13 @@ public final class EnableBankingClient implements TransactionSource {
      */
     private static String transactionId(JsonObject t) {
         String canonical = canonicalFields(t);
-        String entryReference = JsonSupport.stringOrEmpty(t, "entry_reference");
-        if (!entryReference.isBlank()) {
-            return "eb:" + entryReference + ":" + shortHash(canonical);
+        String reference = JsonSupport.stringOrEmpty(t, "entry_reference");
+        if (reference.isBlank()) {
+            reference = JsonSupport.stringOrEmpty(t, "transaction_id");
         }
-        String transactionId = JsonSupport.stringOrEmpty(t, "transaction_id");
-        if (!transactionId.isBlank()) {
-            return "eb:" + transactionId + ":" + shortHash(canonical);
-        }
-        return "eb:sha256:" + sha256Hex(canonical);
+        return reference.isBlank()
+                ? "eb:sha256:" + sha256Hex(canonical)
+                : "eb:" + reference + ":" + shortHash(canonical);
     }
 
     /** First 16 hex characters of the canonical-fields sha256. */

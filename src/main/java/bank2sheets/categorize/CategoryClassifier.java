@@ -28,7 +28,6 @@ public final class CategoryClassifier {
     public static final String FALLBACK_CATEGORY = "Otros";
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
-    private static final Pattern COMMENT_OR_BLANK = Pattern.compile("\\s*(#.*)?");
 
     private final List<Rule> rules;
 
@@ -62,7 +61,7 @@ public final class CategoryClassifier {
         List<Rule> rules = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (COMMENT_OR_BLANK.matcher(line).matches()) {
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
                 continue;
             }
             rules.add(parseRule(line, i + 1));
