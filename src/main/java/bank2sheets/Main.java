@@ -225,16 +225,13 @@ public final class Main {
      * Fetches transactions for the configured account and appends the ones not
      * already present in their month tab. Each row is routed to the tab titled
      * with the Spanish month name and year (e.g. {@code Enero 2026}, from
-     * {@code madeOn()}) and labeled with the source account (configured label,
-     * else provider display name, falling back to the account id); tabs are
-     * created on demand. When the account has a label, the
-     * {@code listAccounts()} session/details calls are skipped entirely. Each
-     * month's new rows are appended in ascending {@code Fecha} order. Dedupe is
-     * exact on the transaction id against the hidden {@code _sync} ledger (per
-     * month tab), plus an in-run id set, so repeated runs append nothing new
-     * (idempotency). Same-date rows are written in reverse provider order
-     * (chronological, under the newest-first provider contract); {@code fetch}
-     * is unchanged and keeps printing the raw provider order.
+     * {@code madeOn()}); tabs are created on demand. Each month's new rows are
+     * appended in ascending {@code Fecha} order. Dedupe is exact on the
+     * transaction id against the hidden {@code _sync} ledger (per month tab),
+     * plus an in-run id set, so repeated runs append nothing new (idempotency).
+     * Same-date rows are written in reverse provider order (chronological,
+     * under the newest-first provider contract); {@code fetch} is unchanged and
+     * keeps printing the raw provider order.
      *
      * <p>Payroll routing: when {@code BANK2SHEETS_PAYROLL_CONCEPT} is set
      * (non-blank), positive credits whose description contains the concept
@@ -258,7 +255,6 @@ public final class Main {
             GoogleSheetsClient sheetsClient = sheets.get();
             TransactionSource source = sources.apply(resolved);
             AccountConfig account = resolved.account();
-            String label = displayName(account, source);
             String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
@@ -273,7 +269,7 @@ public final class Main {
                 }
                 String categoria = classifier.categorize(transaction);
                 SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
-                        transaction.description(), label, transaction.id(), categoria);
+                        transaction.description(), transaction.id(), categoria);
                 if (isPayroll(transaction, payrollConcept)) {
                     payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
                             m -> new ArrayList<>()).add(row);
