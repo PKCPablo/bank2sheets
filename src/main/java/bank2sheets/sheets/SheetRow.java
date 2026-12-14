@@ -12,7 +12,9 @@ import java.util.List;
  * JSON number (a numeric cell), never as a string. Fecha is formatted as ISO
  * {@code yyyy-MM-dd} at write time; the visible row append uses
  * {@code valueInputOption=USER_ENTERED}, so Sheets parses it into a date-typed
- * cell whose display follows the spreadsheet locale. Ordering uses the
+ * cell whose display is pinned to {@code dd/mm/yyyy} by the {@code repeatCell}
+ * number-format write {@link GoogleSheetsClient} performs before every visible
+ * write (locale- and template-independent). Ordering uses the
  * underlying {@link LocalDate}. Descripción and Categoría are
  * apostrophe-escaped so formula-like or number/date-like text stays literal
  * (Sheets hides the marker apostrophe). Categoría is the deterministic

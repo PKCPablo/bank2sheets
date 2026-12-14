@@ -89,7 +89,8 @@ public final class SheetsTestSupport {
 
     /**
      * Stubs the common "existing month tab plus created _sync ledger" state:
-     * metadata, ledger read, month header, and the visible append.
+     * metadata, ledger read, month header, the visible append, and a successful
+     * batchUpdate (the Fecha format call).
      */
     public static void stubExistingMonth(FakeHttp http, String title, String headerJson) {
         stubSheetTitles(http, title, "_sync");
@@ -98,5 +99,6 @@ public final class SheetsTestSupport {
         http.stub("/sheet-1/values/'" + encoded + "'!A1:E1", headerJson);
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
+        http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
     }
 }

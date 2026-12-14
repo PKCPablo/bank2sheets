@@ -195,6 +195,17 @@ class MainCommandsTest {
         assertEquals("2026-08-01", JsonParser.parseString(appendBody).getAsJsonObject()
                 .getAsJsonArray("values").get(0).getAsJsonArray().get(0).getAsString());
 
+        // The Fecha column format is applied before the visible append.
+        FakeHttp.Request formatRequest = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method()) && r.body().contains("repeatCell"))
+                .findFirst().orElseThrow();
+        assertTrue(formatRequest.body().contains("dd/mm/yyyy"));
+        assertTrue(sheets.requests.indexOf(formatRequest) < sheets.requests.indexOf(sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow()));
+        int requestsAfterRun1 = sheets.requests.size();
+
         // Mark the appended TransactionId as already present in the ledger, then sync again.
         String ledgerBody = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
@@ -207,6 +218,9 @@ class MainCommandsTest {
         Result second = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
         assertEquals(0, second.exitCode());
         assertTrue(second.stdout().contains("appended 0 new row(s), skipped 1 duplicate(s)"));
+        // A duplicate-only sync writes nothing, so it sends no repeatCell format call.
+        assertTrue(sheets.requests.stream().skip(requestsAfterRun1)
+                .noneMatch(r -> r.body() != null && r.body().contains("repeatCell")));
     }
 
     @Test
@@ -265,9 +279,12 @@ class MainCommandsTest {
                 """);
         FakeHttp sheets = SheetsTestSupport.fakeHttp();
         stubSpreadsheetTitles(sheets, "Hoja 1");
-        sheets.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
         stubMonthSheet(sheets, "Julio 2026");
         stubMonthSheet(sheets, "Agosto 2026");
+        // Creation reply carries a sheetId so the Fecha format call can resolve the created tab;
+        // stubbed last because stubMonthSheet/stubLedger re-stub the plain batchUpdate body.
+        sheets.stub("/sheet-1:batchUpdate",
+                "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42}}}]}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1");
         Main main = mainFor(cfg, http, sheets, stateFile);
@@ -276,15 +293,19 @@ class MainCommandsTest {
         assertEquals(0, first.exitCode());
         assertTrue(first.stdout().contains("appended 2 new row(s)"));
 
-        // One addSheet (the hidden _sync ledger) plus two duplicateSheet bodies for the months.
+        // Three creation bodies (one addSheet for _sync, two duplicateSheet for the months)
+        // plus two repeatCell Fecha-format bodies for the visible writes.
         List<String> batchUpdates = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate"))
                 .map(r -> r.body()).toList();
-        assertEquals(3, batchUpdates.size());
+        assertEquals(5, batchUpdates.size());
+        List<String> creations = batchUpdates.stream()
+                .filter(body -> !body.contains("repeatCell")).toList();
+        assertEquals(3, creations.size());
         Set<String> duplicateTitles = new java.util.HashSet<>();
         Set<Integer> duplicateSourceIds = new java.util.HashSet<>();
         int addSheetCount = 0;
-        for (String body : batchUpdates) {
+        for (String body : creations) {
             JsonObject request = JsonParser.parseString(body).getAsJsonObject()
                     .getAsJsonArray("requests").get(0).getAsJsonObject();
             if (request.has("addSheet")) {
@@ -329,7 +350,8 @@ class MainCommandsTest {
         Result second = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
         assertEquals(0, second.exitCode());
         assertTrue(second.stdout().contains("appended 0 new row(s), skipped 2 duplicate(s)"));
-        assertEquals(3, sheets.requests.stream()
+        // No visible write on the second run, so no new format call: still 5 batchUpdates.
+        assertEquals(5, sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method()) && r.url().endsWith("/sheet-1:batchUpdate")).count());
     }
 

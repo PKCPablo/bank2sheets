@@ -45,8 +45,10 @@ import java.util.Set;
  * tab falls back to a bare {@code addSheet} creation and the canonical header
  * is written when missing. The visible row append uses
  * {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
- * {@code yyyy-MM-dd} and parsed into a date-typed cell (display follows the
- * spreadsheet locale), while {@code Descripción}/{@code Categoría} are
+ * {@code yyyy-MM-dd} and parsed into a date-typed cell whose display is pinned
+ * to {@code dd/mm/yyyy} by a {@code repeatCell} number-format write before
+ * every visible write (locale- and template-independent), while
+ * {@code Descripción}/{@code Categoría} are
  * apostrophe-escaped by {@link SheetRow} so formula-like or number/date-like
  * text stays literal; amounts sent as JSON numbers become numeric cells (non-string
  * JSON values are not parsed even under {@code USER_ENTERED}). Each append
@@ -85,6 +87,12 @@ public final class GoogleSheetsClient {
     private static final String RAW = "RAW";
     /** Visible rows: USER_ENTERED parses the ISO Fecha into a date cell; escaped text stays literal. */
     private static final String USER_ENTERED = "USER_ENTERED";
+    /**
+     * Sheets number-format pattern for the {@code Fecha} column. This is the
+     * Sheets number-format syntax (lowercase {@code mm} = month), not a Java
+     * {@link java.time.format.DateTimeFormatter} pattern.
+     */
+    private static final String FECHA_PATTERN = "dd/mm/yyyy";
     /** Hidden helper tab that records appended transaction ids for dedupe. */
     private static final String HELPER_TITLE = "_sync";
     /** Header row of the helper tab; data starts at row 2. */
@@ -154,7 +162,9 @@ public final class GoogleSheetsClient {
      * sorted by {@code Fecha} ascending (stable sort: same-date rows keep input
      * order; the caller's list is not mutated). The visible rows are appended
      * with {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
-     * {@code yyyy-MM-dd} and parsed into a date-typed cell, while
+     * {@code yyyy-MM-dd} and parsed into a date-typed cell whose display is
+     * pinned to {@code dd/mm/yyyy} by a {@code repeatCell} number-format write
+     * before the append (locale- and template-independent), while
      * {@code Descripción}/{@code Categoría} are apostrophe-escaped by
      * {@link SheetRow} so formula-like or number/date-like text stays literal.
      * When the tab has no header yet, the header row is written first with
@@ -192,7 +202,8 @@ public final class GoogleSheetsClient {
      * existing rows. The header guard and the ledger-after-visible-write order
      * match {@link #appendRows}: the header row is written first with
      * {@code valueInputOption=RAW} when missing, a legacy header fails fast
-     * before any insert or update, and the {@code [Tab, TransactionId]} pairs
+     * before any insert or update, the {@code Fecha} column is formatted as
+     * {@code dd/mm/yyyy} before the insert, and the {@code [Tab, TransactionId]} pairs
      * are appended to the hidden {@code _sync} ledger (also {@code RAW}) only
      * after the visible update succeeds, then added to the in-memory cache.
      * The insertion is one {@code insertDimension} batchUpdate with
@@ -218,16 +229,52 @@ public final class GoogleSheetsClient {
 
     /**
      * Ensures the month tab, the hidden ledger, and the canonical header exist,
-     * and returns the access token for the visible write. Shared by
-     * {@link #appendRows} and {@link #prependRows} so the header guard and the
-     * ledger-after-visible-write order cannot drift.
+     * pins the {@code Fecha} column number format, and returns the access token
+     * for the visible write. Shared by {@link #appendRows} and
+     * {@link #prependRows} so the header guard, the format-before-write order,
+     * and the ledger-after-visible-write order cannot drift.
      */
     private String prepareWrite(String sheet) {
         ensureSheet(sheet);
         ledger();
         String token = accessToken();
         ensureHeader(token, sheet);
+        applyFechaFormat(token, sheet);
         return token;
+    }
+
+    /**
+     * Pins the {@code Fecha} column (column A, below the header row) of the
+     * month tab to the {@link #FECHA_PATTERN} date format with one
+     * {@code repeatCell} batchUpdate. Runs after the header guard and before
+     * every visible write, so a legacy-header rejection sends no format write
+     * and a format failure writes no row values. Only
+     * {@code userEnteredFormat.numberFormat} is set (fields mask), so other
+     * template formatting is preserved; the call is re-enforced on every
+     * visible write (no caching) so owner edits are corrected on the next run.
+     */
+    private void applyFechaFormat(String token, String sheet) {
+        JsonObject range = new JsonObject();
+        range.addProperty("sheetId", sheetIdOf(sheet));
+        range.addProperty("startRowIndex", 1);
+        range.addProperty("startColumnIndex", 0);
+        range.addProperty("endColumnIndex", 1);
+        JsonObject numberFormat = new JsonObject();
+        numberFormat.addProperty("type", "DATE");
+        numberFormat.addProperty("pattern", FECHA_PATTERN);
+        JsonObject userEnteredFormat = new JsonObject();
+        userEnteredFormat.add("numberFormat", numberFormat);
+        JsonObject cell = new JsonObject();
+        cell.add("userEnteredFormat", userEnteredFormat);
+        JsonObject repeatCell = new JsonObject();
+        repeatCell.add("range", range);
+        repeatCell.add("cell", cell);
+        repeatCell.addProperty("fields", "userEnteredFormat.numberFormat");
+        Response response = http.exchange("POST",
+                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
+                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                singleRequest("repeatCell", repeatCell).toString());
+        requireOk(response, "format fecha column");
     }
 
     /** Rows sorted by {@code Fecha} ascending (stable; same-date rows keep input order). */
