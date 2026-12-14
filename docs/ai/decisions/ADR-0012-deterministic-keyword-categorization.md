@@ -53,3 +53,9 @@ Enable Banking does expose `merchant_category_code` / `bank_transaction_code` pe
 - Related: `docs/ai/decisions/ADR-0003-no-formal-hexagonal-architecture.md` (use-case extraction trigger deferred)
 - Invariants: `docs/ai/architecture.md` (five-column layout, categorization invariant)
 - User docs: `README.md` "Google Sheets layout"
+
+## Amendment (2026-12-14): four-column layout — see ADR-0014
+
+Implemented by `plans/2026-12-14_220248-single-account-four-column-tabs.md` (ADR-0014). The original text above is kept unchanged as history; its five-column layout, five-cell guard, and `A1:E`/`A1:E1`/`A2:E` range references are superseded.
+
+`Categoría` is now the last visible column: the layout is four columns `Fecha, Movimientos, Descripción, Categoría` (ranges `A1:D` / `A2:D`; header guard probe at `A1:E1`, one column wider than the written layout so existing five-column tabs are genuinely detected). The strict guard expects exactly those four cells; a five-column tab (including a five-column template first sheet) fails fast with the destructive reset instruction. The classifier itself, the `Otros` fallback, the header-only guard caveat (no row-width validation), and the no-backfill rule are unchanged.

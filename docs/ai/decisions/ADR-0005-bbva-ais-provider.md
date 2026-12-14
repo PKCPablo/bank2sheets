@@ -179,6 +179,10 @@ The Enable Banking client no longer hardcodes BBVA/ES/personal: three optional e
 
 Operational decision recorded (no change to the provider choice): the BBVA background allowance is roughly **4 accesses per 24 h**, and once it is spent `sync`/`fetch` fail with `HTTP 429` / `ASPSP_RATE_LIMIT_EXCEEDED` / `[HUB046]`. The accepted recovery rule is to wait ~6 hours or until the next day and retry once, or re-run `connect` to re-consent — **never loop retries**, since each attempt spends the allowance. The scheduled workflow (`.github/workflows/sync.yml`) now runs on the 1st **and** the 2nd at 06:00 UTC (`0 6 1 * *` + `0 6 2 * *`): the 2nd is an automatic next-day retry after a `429` and appends 0 rows (still spending one bank access) when the 1st already appended everything (idempotent sync). Allowance-spend reduction is opt-in via labels: `BANK2SHEETS_ACCOUNTS` entries of the form `provider:accountId[:label]` (e.g. `enablebanking:<uuid>:Cuenta Nóminas`); when every entry has a label, `sync`/`fetch` skip the per-account `/sessions`/`/details` accesses. Implemented by `plans/2026-11-16_094002-aspsp-rate-limit-recovery.md` (Task 3: docs + workflow only; Tasks 1-2 shipped the Java changes in `7d7c3bb` and `e4fb47f`). The restricted-production constraints and the provider decision itself are unchanged.
 
+## Amendment (2026-12-14) — single account; label wording narrowed — see ADR-0014
+
+Implemented by `plans/2026-12-14_220248-single-account-four-column-tabs.md` (ADR-0014). The 2026-11-16 amendment above is kept unchanged as history; its multi-entry "when every entry has a label" wording is superseded: `BANK2SHEETS_ACCOUNTS` now accepts at most one `enablebanking:<uuid>[:label]` entry (more than one fails fast), the label is never written to the sheet, and a configured label still lets `fetch` skip the `/sessions`/`/details` accesses (`sync` never resolves a name). The rate-limit recovery rule, the next-day retry, and the provider decision itself are unchanged.
+
 ## Risks (accepted)
 
 - Restricted mode only exposes the specific accounts the owner links; linking is per-account and once linked, only those accounts are returned.

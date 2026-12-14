@@ -51,3 +51,9 @@ Month tabs are created on demand with a bare `addSheet` request, so every new ta
 Implemented by `plans/2026-11-19_190709-categorize-transactions.md` (GitHub issue #15; ADR-0012). The original text above is kept unchanged as history; this amendment supersedes its live `A1:D1` references.
 
 The canonical month-tab header is now five cells `Fecha, Movimientos, Descripción, Categoría, Cuenta` (ranges `A1:E` / `A1:E1` / `A2:E`; `Categoría` in column D, `Cuenta` in column E). A template must carry the five-cell header or every duplicated copy is rejected by the strict header guard with the reset instruction — a four-cell template header is copied verbatim by `duplicateSheet` and then fails the guard on every new tab. The owner must update the template's header to five columns or delete it as part of the one-time reset. The duplication mechanism, fallback, `insertSheetIndex`, ledger exclusion, and metadata caching are unchanged.
+
+## Amendment (2026-12-14): template must carry the four-column header — see ADR-0014
+
+Implemented by `plans/2026-12-14_220248-single-account-four-column-tabs.md` (ADR-0014). The 2026-11-19 amendment above is kept unchanged as history; its five-cell header requirement is superseded.
+
+The canonical month-tab header is now four cells `Fecha, Movimientos, Descripción, Categoría` (ranges `A1:D` / `A2:D`; header guard probe at `A1:E1`, one column wider than the written layout so five-column templates are genuinely detected). A template must carry the four-cell header or every duplicated copy is rejected by the strict header guard with the destructive reset instruction; a five-column template is likewise rejected. The duplication mechanism, fallback, `insertSheetIndex`, ledger exclusion, and metadata caching are unchanged.
