@@ -4,7 +4,7 @@ bank2sheets is a personal Java 25 command-line job that uses Open Banking to fet
 
 ## Requirements
 
-- Java 25 (JDK) and Maven 3.9.9
+- Java 25 (JDK); Maven 3.9.9+ only if invoking `mvn` directly (the repo Maven Wrapper pins 3.9.16)
 - A Google account (for the Cloud project and spreadsheet)
 - Online banking access for the ASPSP you link (BBVA Spain by default; you will complete an SCA authorization in the browser)
 - Optional: OpenSSL, only if your Enable Banking key is PKCS#1 (`-----BEGIN RSA PRIVATE KEY-----`) instead of PKCS#8
@@ -154,7 +154,7 @@ To sync automatically every month via GitHub Actions, see [Scheduled sync (GitHu
 
 ## Build
 
-Use the Maven wrapper, which auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (the default `JAVA_HOME` on this machine points to JDK 8, which cannot compile with `maven.compiler.release=25`):
+Use `.\scripts\mvn.ps1`, which auto-detects a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`) and then delegates to the repo-root official Maven Wrapper (`mvnw.cmd`, pinned Maven 3.9.16):
 
 ```powershell
 .\scripts\mvn.ps1 test
@@ -170,7 +170,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn package
 $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn verify
 ```
 
-`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%. `mvn verify` is the full deterministic quality gate: it runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless (formatting check), and SpotBugs (static analysis) before producing the fat JAR — `test` and `package` are narrower commands that do not run the `verify`-bound static checks. To reformat the Java sources locally, run `.\scripts\mvn.ps1 spotless:apply` (Palantir Java Format).
+`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%. `mvn verify` is the full deterministic quality gate: it runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless (formatting check), and SpotBugs (static analysis) before producing the fat JAR — `test` and `package` are narrower commands that do not run the `verify`-bound static checks. To reformat the Java sources locally, run `.\scripts\mvn.ps1 spotless:apply` (Palantir Java Format). Every push runs `verify` in GitHub Actions (`.github/workflows/verify.yml`) with no secrets, and `.gitattributes` normalizes text files to LF in git.
 
 ## Run
 

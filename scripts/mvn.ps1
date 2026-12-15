@@ -1,6 +1,6 @@
 # scripts/mvn.ps1
 # Maven wrapper: ensure a JDK 25+ is active (the machine default JAVA_HOME is JDK 8),
-# then delegate to the real mvn with the same arguments.
+# then delegate to the repository Maven Wrapper (mvnw.cmd) with the same arguments.
 
 . (Join-Path $PSScriptRoot 'jdk.ps1')
 
@@ -13,5 +13,5 @@ if (-not $jdkHome) {
 
 $env:JAVA_HOME = $jdkHome
 
-& mvn @args
+& (Join-Path (Split-Path $PSScriptRoot -Parent) 'mvnw.cmd') @args
 exit $LASTEXITCODE

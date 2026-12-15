@@ -8,14 +8,15 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 - `src/main/java/bank2sheets/` — `Main` CLI plus `config/` (env config, runtime state), `http/` (HTTP seam + `Rs256Jwt`), `model/` (`Account`, `Transaction`), `openbanking/` (`TransactionSource`, `ProviderSources` factory, `enablebanking/EnableBankingClient`), `sheets/` (`GoogleSheetsClient`, `SheetRow`).
 - `src/test/java/` — mirrors the main packages; fake HTTP backends plus unit and CLI tests.
-- `scripts/` — `mvn.ps1` (JDK 25 Maven wrapper) and `run.ps1` (loads the repo-root `.env`, resolves a JDK 25+ like `mvn.ps1`, runs the fat JAR); both share `jdk.ps1` (JDK 25+ discovery).
+- `scripts/` — `mvn.ps1` (resolves a JDK 25+, then delegates to the repo-root Maven Wrapper `mvnw.cmd`) and `run.ps1` (loads the repo-root `.env`, resolves a JDK 25+ like `mvn.ps1`, runs the fat JAR); both share `jdk.ps1` (JDK 25+ discovery).
 - `docs/ai/` — routed AI memory: `README.md` router, `architecture.md`, `decisions/`, `plans/`, `backlog/`, `logs/`.
-- `pom.xml`, `.editorconfig` — build and editor conventions.
+- `mvnw`, `mvnw.cmd`, `.mvn/wrapper/` — official Maven Wrapper (pinned Maven 3.9.16).
+- `pom.xml`, `.editorconfig`, `.gitattributes` — build and editor conventions (`.gitattributes` normalizes text files to LF).
 
 ## Setup & build
 
-- Prerequisites: Java 25 (JDK) and Maven 3.9.9.
-- `scripts/mvn.ps1` auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (here Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25`). Build with:
+- Prerequisites: Java 25 (JDK); Maven 3.9.9+ only for direct `mvn` (the repo Maven Wrapper pins Maven 3.9.16).
+- `scripts/mvn.ps1` auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (here Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25`), then delegates to the repo-root Maven Wrapper `mvnw.cmd`. Build with:
 
   ```powershell
   .\scripts\mvn.ps1 test
@@ -35,7 +36,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 ## Code style
 
-- Follow `.editorconfig`: UTF-8, LF, final newline, no trailing whitespace; 4-space indent for Java/PowerShell, 2 for XML.
+- Follow `.editorconfig`: UTF-8, LF, final newline, no trailing whitespace; 4-space indent for Java/PowerShell, 2 for XML. `.gitattributes` normalizes text files to LF in git (`*.cmd`/`*.bat` keep CRLF).
 - Java formatting is enforced by Spotless (Palantir Java Format); run `.\scripts\mvn.ps1 spotless:apply` before committing. Match neighboring code and keep Javadoc on non-obvious contracts.
 - Runtime dependency: Gson 2.15.0 only; tests use JUnit 6. Prefer JDK stdlib HTTP/JWT helpers over new libraries.
 
@@ -43,7 +44,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 - Branch: `master`; remote `https://github.com/PKCPablo/bank2sheets.git`.
 - Commit messages may use conventional prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `build:`) or plain text; there is no required commit-message format.
-- One-developer repository: commit directly to `master`; no PR, review, branch-protection, or merge-method convention is required; no CI currently.
+- One-developer repository: commit directly to `master`; no PR, review, branch-protection, or merge-method convention is required; every push runs `.github/workflows/verify.yml` (`./mvnw -B -q verify`) in GitHub Actions with no secrets.
 - Do not commit unless explicitly asked.
 
 ## Boundaries

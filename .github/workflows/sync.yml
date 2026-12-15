@@ -25,7 +25,7 @@ jobs:
           cache: maven
 
       - name: Build fat JAR (tests + JaCoCo + static analysis)
-        run: mvn -B -q verify
+        run: ./mvnw -B -q verify
 
       - name: Sync transactions to Google Sheets
         env:
