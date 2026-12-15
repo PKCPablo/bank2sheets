@@ -39,7 +39,7 @@ class CategoryClassifierTest {
     @Test
     void signGuardRejectsNegativeCreditRule() {
         CategoryClassifier classifier = CategoryClassifier.fromLines(RULES);
-        assertEquals("Otros", classifier.categorize(tx("NOMINA", "-1500")));
+        assertEquals("Puntual", classifier.categorize(tx("NOMINA", "-1500")));
     }
 
     @Test
@@ -53,14 +53,14 @@ class CategoryClassifierTest {
     @Test
     void wholeWordMatchingAvoidsSubstrings() {
         CategoryClassifier classifier = CategoryClassifier.fromLines(RULES);
-        assertEquals("Otros", classifier.categorize(tx("MERCADONAZA", "-10")));
+        assertEquals("Puntual", classifier.categorize(tx("MERCADONAZA", "-10")));
         assertEquals("Comida", classifier.categorize(tx("COMPRA MERCADONA", "-10")));
     }
 
     @Test
-    void unmatchedDescriptionFallsBackToOtros() {
+    void unmatchedDescriptionFallsBackToPuntual() {
         CategoryClassifier classifier = CategoryClassifier.fromLines(RULES);
-        assertEquals("Otros", classifier.categorize(tx("ALGO DESCONOCIDO", "-10")));
+        assertEquals("Puntual", classifier.categorize(tx("ALGO DESCONOCIDO", "-10")));
     }
 
     @Test
@@ -106,7 +106,7 @@ class CategoryClassifierTest {
         CategoryClassifier classifier = CategoryClassifier.fromResource("/categories.tsv");
         List<String> allowed = List.of("Trabajo", "Alquiler", "Suministros", "Internet", "Comida",
                 "ComFuera", "Actividades", "Gym", "Transporte", "Peluquero", "Seguro", "Puntual",
-                "Ahorro", "Otros");
+                "Ahorro");
         List<String> expected = List.of(
                 "Trabajo",      // Nomina ACME / +1500
                 "Alquiler",     // ALQUILER PISO / -900
@@ -123,9 +123,9 @@ class CategoryClassifierTest {
                 "Seguro",       // SEGURO MAPFRE / -45
                 "Puntual",      // GASTO EXTRAORDINARIO / -50
                 "Ahorro",       // TRASPASO AHORRO / -100
-                "Otros",        // PAGO HACIENDA / -100
-                "Otros",        // COMPRA AMAZON / -20
-                "Otros");       // ALGO DESCONOCIDO / -10
+                "Puntual",      // PAGO HACIENDA / -100
+                "Puntual",      // COMPRA AMAZON / -20
+                "Puntual");     // ALGO DESCONOCIDO / -10
         List<String> descriptions = List.of(
                 "Nomina ACME", "ALQUILER PISO", "IBERDROLA", "VODAFONE", "COMPRA MERCADONA",
                 "RESTAURANTE EL SOL", "UBER EATS", "NETFLIX", "GYM", "RENFE", "UBER",
@@ -143,7 +143,7 @@ class CategoryClassifierTest {
             actual.add(category);
         }
         assertEquals(expected, actual);
-        // The representative cases cover all 14 values (13 labels + Otros).
+        // The representative cases cover all 13 values (the closed label set with Puntual as fallback).
         assertEquals(new HashSet<>(allowed), new HashSet<>(actual));
     }
 }

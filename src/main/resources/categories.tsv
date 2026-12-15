@@ -1,7 +1,7 @@
 # categoría<TAB>signo<TAB>palabras clave separadas por |
 # signo: + solo créditos, - solo débitos, * cualquiera
 # Catálogo cerrado: Trabajo, Alquiler, Suministros, Internet, Comida, ComFuera,
-# Actividades, Gym, Transporte, Peluquero, Seguro, Puntual, Ahorro (Otros = fallback)
+# Actividades, Gym, Transporte, Peluquero, Seguro, Ahorro (Puntual = fallback)
 Trabajo	+	nomina|nominas|salario|payroll|abono|devolucion|reembolso|intereses
 Alquiler	-	alquiler|arrendamiento|inmobiliaria
 Gym	-	gym|gimnasio|fitness|crossfit|basic fit|anytime fitness
@@ -14,4 +14,3 @@ ComFuera	-	restaurante|restaurantes|cafeteria|mcdonald|burger|pizzeria|glovo|jus
 Actividades	-	netflix|spotify|prime video|disney|hbo|youtube premium|icloud|google one|adobe|openai|chatgpt|cine|teatro|museo|concierto|entradas|steam|playstation|xbox|nintendo
 Transporte	-	gasolina|repsol|cepsa|renfe|metro|cabify|taxi|parking|peaje|autopista|uber|bus|ave
 Ahorro	*	ahorro|ahorros|inversion|inversiones|fondo|fondos|deposito|traspaso
-Puntual	-	puntual|imprevisto|extraordinario

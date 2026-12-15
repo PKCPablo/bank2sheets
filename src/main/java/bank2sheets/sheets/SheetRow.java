@@ -19,7 +19,7 @@ import java.util.List;
  * apostrophe-escaped so formula-like or number/date-like text stays literal
  * (Sheets hides the marker apostrophe). Categoría is the deterministic
  * classifier's output (first matching rule from the bundled rules file) or the
- * {@code Otros} fallback, so it is never empty. TransactionId is the internal
+ * {@code Puntual} fallback, so it is never empty. TransactionId is the internal
  * dedupe value recorded in the hidden {@code _sync} ledger; it is not written
  * to the visible row.
  */

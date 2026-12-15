@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  */
 public final class CategoryClassifier {
 
-    public static final String FALLBACK_CATEGORY = "Otros";
+    public static final String FALLBACK_CATEGORY = "Puntual";
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
 
