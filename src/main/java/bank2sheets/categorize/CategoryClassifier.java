@@ -88,9 +88,6 @@ public final class CategoryClassifier {
             throw new Bank2SheetsException(
                     "Malformed category rule at line " + lineNumber + ": unknown sign '" + sign + "'");
         }
-        if (keywordsField.isEmpty()) {
-            throw new Bank2SheetsException("Malformed category rule at line " + lineNumber + ": missing keywords");
-        }
         List<String> keywords = new ArrayList<>();
         for (String keyword : keywordsField.split("\\|")) {
             String normalized = normalize(keyword);

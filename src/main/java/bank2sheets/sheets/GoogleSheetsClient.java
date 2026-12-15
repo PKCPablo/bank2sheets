@@ -137,6 +137,16 @@ public final class GoogleSheetsClient {
         this.http = http;
     }
 
+    /** Base URL of the spreadsheet's API endpoints. */
+    private String spreadsheetUrl() {
+        return API_BASE + "/" + config.spreadsheetId();
+    }
+
+    /** Standard JSON request headers: bearer auth plus JSON content type. */
+    private static Map<String, String> jsonHeaders(String token) {
+        return Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json");
+    }
+
     /** Builds a client backed by the shared {@link RealHttpExchange}; fails fast when env config is missing. */
     public static GoogleSheetsClient create(SheetsConfig config) {
         if (config.serviceAccountB64().isBlank()) {
@@ -273,8 +283,8 @@ public final class GoogleSheetsClient {
         repeatCell.add("cell", cell);
         repeatCell.addProperty("fields", "userEnteredFormat.numberFormat");
         Response response = http.exchange("POST",
-                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                spreadsheetUrl() + ":batchUpdate",
+                jsonHeaders(token),
                 singleRequest("repeatCell", repeatCell).toString());
         requireOk(response, "format fecha column");
     }
@@ -300,18 +310,21 @@ public final class GoogleSheetsClient {
                     toValuesJson(List.of(HEADER_VALUES)));
         } else {
             if (headerRow.size() != HEADER_VALUES.size()) {
-                throw new Bank2SheetsException("Tab '" + sheet + "' has an unexpected header; this version "
-                        + "writes the four-column layout " + HEADER_VALUES + ". Delete or archive that tab "
-                        + "and the '_sync' tab (or use a fresh spreadsheet), then run sync again.");
+                throw unexpectedHeader(sheet);
             }
             for (int i = 0; i < HEADER_VALUES.size(); i++) {
                 if (!HEADER_VALUES.get(i).equals(stringAt(headerRow, i))) {
-                    throw new Bank2SheetsException("Tab '" + sheet + "' has an unexpected header; this version "
-                            + "writes the four-column layout " + HEADER_VALUES + ". Delete or archive that tab "
-                            + "and the '_sync' tab (or use a fresh spreadsheet), then run sync again.");
+                    throw unexpectedHeader(sheet);
                 }
             }
         }
+    }
+
+    /** Fail-fast error for a tab whose header does not match the four expected cells. */
+    private static Bank2SheetsException unexpectedHeader(String sheet) {
+        return new Bank2SheetsException("Tab '" + sheet + "' has an unexpected header; this version "
+                + "writes the four-column layout " + HEADER_VALUES + ". Delete or archive that tab "
+                + "and the '_sync' tab (or use a fresh spreadsheet), then run sync again.");
     }
 
     /**
@@ -345,8 +358,8 @@ public final class GoogleSheetsClient {
         insertDimension.add("range", range);
         insertDimension.addProperty("inheritFromBefore", false);
         Response response = http.exchange("POST",
-                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                spreadsheetUrl() + ":batchUpdate",
+                jsonHeaders(token),
                 singleRequest("insertDimension", insertDimension).toString());
         requireOk(response, "insert rows");
     }
@@ -354,7 +367,7 @@ public final class GoogleSheetsClient {
     /** Writes values into an A1 range with the given {@code valueInputOption}. */
     private void updateValues(String token, String range, String valueInputOption, String body) {
         Response response = http.exchange("PUT", valuesUrl(range) + "?valueInputOption=" + valueInputOption,
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"), body);
+                jsonHeaders(token), body);
         requireOk(response, "update values");
     }
 
@@ -392,7 +405,7 @@ public final class GoogleSheetsClient {
             return;
         }
         Response response = http.exchange("GET",
-                API_BASE + "/" + config.spreadsheetId() + SHEET_METADATA_FIELDS,
+                spreadsheetUrl() + SHEET_METADATA_FIELDS,
                 Map.of("Authorization", "Bearer " + accessToken()), null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
@@ -404,14 +417,15 @@ public final class GoogleSheetsClient {
                 if (properties == null || !properties.has("title")) {
                     continue;
                 }
+                String title = properties.get("title").getAsString();
                 if (count == 0) {
-                    firstSheetTitle = properties.get("title").getAsString();
+                    firstSheetTitle = title;
                     firstSheetId = properties.has("sheetId") ? properties.get("sheetId").getAsInt() : -1;
                 }
                 if (properties.has("sheetId")) {
-                    sheetIds.put(properties.get("title").getAsString(), properties.get("sheetId").getAsInt());
+                    sheetIds.put(title, properties.get("sheetId").getAsInt());
                 }
-                loaded.add(properties.get("title").getAsString());
+                loaded.add(title);
                 count++;
             }
         }
@@ -456,8 +470,8 @@ public final class GoogleSheetsClient {
             action = "duplicate sheet";
         }
         Response response = http.exchange("POST",
-                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
-                Map.of("Authorization", "Bearer " + accessToken(), "Content-Type", "application/json"),
+                spreadsheetUrl() + ":batchUpdate",
+                jsonHeaders(accessToken()),
                 body.toString());
         requireOk(response, action);
         recordCreatedSheetId(title, action, response.body());
@@ -518,7 +532,7 @@ public final class GoogleSheetsClient {
     public int protectCompletedMonths(YearMonth currentMonth) {
         String token = accessToken();
         Response response = http.exchange("GET",
-                API_BASE + "/" + config.spreadsheetId() + PROTECTION_FIELDS,
+                spreadsheetUrl() + PROTECTION_FIELDS,
                 Map.of("Authorization", "Bearer " + token), null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
@@ -555,8 +569,8 @@ public final class GoogleSheetsClient {
         JsonObject body = new JsonObject();
         body.add("requests", requests);
         Response update = http.exchange("POST",
-                API_BASE + "/" + config.spreadsheetId() + ":batchUpdate",
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                spreadsheetUrl() + ":batchUpdate",
+                jsonHeaders(token),
                 body.toString());
         requireOk(update, "protect month");
         return requests.size();
@@ -682,10 +696,11 @@ public final class GoogleSheetsClient {
                     + response.body());
         }
         JsonObject result = JsonSupport.parseObject(response.body());
-        if (JsonSupport.stringOrEmpty(result, "access_token").isBlank()) {
+        String token = JsonSupport.stringOrEmpty(result, "access_token");
+        if (token.isBlank()) {
             throw new Bank2SheetsException("Google token request returned no access_token: " + response.body());
         }
-        accessToken = result.get("access_token").getAsString();
+        accessToken = token;
         return accessToken;
     }
 
@@ -728,7 +743,7 @@ public final class GoogleSheetsClient {
         // The range is pre-encoded by quoted(): spaces become %20 while the
         // apostrophe, ! and : stay literal (legal URI path characters). Do not use
         // URLEncoder: it would turn the range colon into %3A and spaces into +.
-        return API_BASE + "/" + config.spreadsheetId() + "/values/" + range;
+        return spreadsheetUrl() + "/values/" + range;
     }
 
     private String appendUrl(String range, String valueInputOption) {

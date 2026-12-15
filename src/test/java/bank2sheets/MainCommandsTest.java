@@ -753,11 +753,10 @@ class MainCommandsTest {
                 .getAsJsonObject("addProtectedRange").getAsJsonObject("protectedRange");
         assertEquals(7, protectedRange.getAsJsonObject("range").get("sheetId").getAsInt());
         assertTrue(protectedRange.get("warningOnly").getAsBoolean());
-        int appendIndex = sheets.requests.stream()
-                .collect(java.util.stream.Collectors.toList())
-                .indexOf(sheets.requests.stream()
-                        .filter(r -> r.url().endsWith("'Octubre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
-                        .findFirst().orElseThrow());
+        FakeHttp.Request append = sheets.requests.stream()
+                .filter(r -> r.url().endsWith("'Octubre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst().orElseThrow();
+        int appendIndex = sheets.requests.indexOf(append);
         assertTrue(sheets.requests.indexOf(protectionUpdates.get(0)) > appendIndex);
     }
 

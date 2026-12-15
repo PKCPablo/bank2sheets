@@ -690,12 +690,9 @@ class GoogleSheetsClientTest {
 
     /** Stubs the common "existing month tab with header, ledger empty" state for prepend tests. */
     private static void stubPrependMonth(FakeHttp http, String title, String headerJson) {
-        SheetsTestSupport.stubSheetTitles(http, title, "_sync");
-        SheetsTestSupport.stubLedgerRead(http, "{}");
+        SheetsTestSupport.stubExistingMonth(http, title, headerJson);
         String encoded = title.replace(" ", "%20");
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
-        http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1/values/'" + encoded + "'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1/values/'_sync'!A2:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");

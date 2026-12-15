@@ -37,8 +37,7 @@ public final class Rs256Jwt {
         try {
             String der = privateKeyPem
                     .replace("-----BEGIN PRIVATE KEY-----", "")
-                    .replace("-----END PRIVATE KEY-----", "")
-                    .replaceAll("\\s", "");
+                    .replace("-----END PRIVATE KEY-----", "");
             PrivateKey privateKey = KeyFactory.getInstance("RSA")
                     .generatePrivate(new PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(der)));
             Signature signature = Signature.getInstance("SHA256withRSA");
