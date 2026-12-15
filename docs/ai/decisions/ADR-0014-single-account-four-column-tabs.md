@@ -37,5 +37,16 @@ The project had grown two features the owner no longer wants: multi-account supp
 
 - Plan: `docs/ai/plans/2026-12-14_220248-single-account-four-column-tabs.md`
 - Supersedes: the 2026-11-19 five-column amendment in `docs/ai/decisions/ADR-0008-four-column-layout-hidden-dedupe-ledger.md`, and the multi-account support documented in the earlier layout/setup docs (ADR-0005 2026-11-16 amendment label wording, ADR-0010 five-cell template header, ADR-0011 `A2:E` prepend, ADR-0012 five-cell guard)
-- Invariants: `docs/ai/architecture.md` (single-account configuration, four-column layout, guard-probe-wider-than-layout rule)
+- Invariants: `docs/ai/architecture.md` (single-account configuration, four-column layout, `A1:D1` four-cell header guard with owner-managed E+ columns allowed; the earlier guard-probe-wider rule is superseded by the 2026-12-15 amendment)
 - User docs: `README.md` "Configuration" and "Google Sheets layout"
+
+## Amendment (2026-12-15): header guard narrowed to `A1:D1` — owner-managed columns E+ allowed
+
+Implemented by `plans/2026-12-15_004317-narrow-sheet-header-guard-to-four-columns.md` (Task 1 commit `946c714`). The original text above is kept unchanged as history; this amendment supersedes exactly four named items:
+
+- The Decision bullet "Header guard probes wider than it writes" — including its "Rule for future changes: the guard probe must be at least one column wider than the layout it writes" sentence — is superseded in full.
+- The five-column rejection wording in the "No migration" Decision bullet ("existing five-column month tabs (and a five-column template first sheet) are rejected by the strict header guard") is superseded.
+- The Alternatives-considered bullet "Guard probe at `A1:D1` (as the plan body spelled it): rejected during implementation" is superseded.
+- The Consequences reset bullet is narrowed: the destructive reset applies only to tabs with wrong/missing/short `A1:D` headers, not to tabs whose `A1:D` headers match.
+
+The new rule: the header guard probes `!A1:D1` and validates exactly the four canonical cells `Fecha, Movimientos, Descripción, Categoría`; it stops reading at column D. Owner-managed columns E and later (e.g. a `Saldo / Movimiento` column, dashboards, formulas) are never read or written by the app; all writes stay `!A1:D` / `!A2:D`. Tabs and templates with canonical `A1:D` headers pass regardless of their E+ content — including legacy five-column `Cuenta` tabs, whose column E is left untouched (historical rows keep `Cuenta`, new rows leave E blank, and the E1 header is left as-is). Wrong, missing, short, or reordered `A1:D` headers (e.g. `Importe`-era or flat six-column headers) still fail fast with the same `unexpected header` `Bank2SheetsException` and reset instruction before any `repeatCell`, visible append/insert/update, or `_sync` append. No migration, backfill, or reset is needed for this change. The 2026-12-14 rejection of five-column tabs/templates is likewise superseded.
