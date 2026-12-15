@@ -2,7 +2,6 @@ package bank2sheets.categorize;
 
 import bank2sheets.Bank2SheetsException;
 import bank2sheets.model.Transaction;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -49,7 +48,9 @@ public final class CategoryClassifier {
         }
         List<String> lines;
         try (stream) {
-            lines = new String(stream.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+            lines = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .toList();
         } catch (IOException e) {
             throw new Bank2SheetsException("Cannot read category rules resource: " + path, e);
         }

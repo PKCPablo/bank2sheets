@@ -7,9 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bank2sheets.Bank2SheetsException;
-
 import java.util.Map;
-
 import org.junit.jupiter.api.Test;
 
 class AppConfigTest {
@@ -29,9 +27,7 @@ class AppConfigTest {
 
     @Test
     void parsesSingleEnableBankingAccount() {
-        assertEquals(
-                new AccountConfig("enablebanking", "uuid-1"),
-                AppConfig.parseAccount("enablebanking:uuid-1"));
+        assertEquals(new AccountConfig("enablebanking", "uuid-1"), AppConfig.parseAccount("enablebanking:uuid-1"));
     }
 
     @Test
@@ -43,7 +39,8 @@ class AppConfigTest {
 
     @Test
     void rejectsMultipleEntries() {
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
                 () -> AppConfig.parseAccount(" enablebanking:uuid-1 , enablebanking:uuid-2 ,"));
         assertTrue(error.getMessage().contains("only one account"));
     }
@@ -72,8 +69,8 @@ class AppConfigTest {
 
     @Test
     void rejectsUnsupportedProvider() {
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> AppConfig.parseAccount("powens:uuid-1"));
+        IllegalArgumentException error =
+                assertThrows(IllegalArgumentException.class, () -> AppConfig.parseAccount("powens:uuid-1"));
         assertEquals("Unsupported provider: powens", error.getMessage());
     }
 
@@ -85,8 +82,8 @@ class AppConfigTest {
 
     @Test
     void providerFailsWithoutAccountsOrCredentials() {
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> AppConfig.fromEnv(Map.of()).provider());
+        Bank2SheetsException error = assertThrows(
+                Bank2SheetsException.class, () -> AppConfig.fromEnv(Map.of()).provider());
         assertTrue(error.getMessage().contains("BANK2SHEETS_ACCOUNTS"));
         assertTrue(error.getMessage().contains("ENABLE_BANKING_APP_ID"));
         assertFalse(error.getMessage().contains("SALTEDGE_APP_ID"));

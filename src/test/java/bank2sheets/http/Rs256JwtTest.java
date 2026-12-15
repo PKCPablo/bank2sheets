@@ -46,9 +46,8 @@ class Rs256JwtTest {
         String header = "{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
         String claims = "{\"iss\":\"x\"}";
         String badPem = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> Rs256Jwt.encode(header, claims, badPem));
+        Bank2SheetsException error =
+                assertThrows(Bank2SheetsException.class, () -> Rs256Jwt.encode(header, claims, badPem));
         assertTrue(error.getMessage().contains("RS256"));
     }
-
 }

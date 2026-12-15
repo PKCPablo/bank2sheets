@@ -15,8 +15,7 @@ public final class TestKeys {
 
     private static final KeyPair KEY_PAIR = generateKeyPair();
 
-    private TestKeys() {
-    }
+    private TestKeys() {}
 
     private static KeyPair generateKeyPair() {
         try {

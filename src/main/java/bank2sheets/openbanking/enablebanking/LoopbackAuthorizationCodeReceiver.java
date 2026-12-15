@@ -1,7 +1,6 @@
 package bank2sheets.openbanking.enablebanking;
 
 import bank2sheets.Bank2SheetsException;
-
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -63,7 +62,8 @@ public final class LoopbackAuthorizationCodeReceiver implements AuthorizationCod
             // IllegalArgumentException: invalid port (e.g. -1 when omitted) or bind failure.
             throw new Bank2SheetsException(
                     "Cannot bind loopback callback listener on 127.0.0.1:" + redirectUrl.getPort()
-                            + redirectUrl.getPath(), e);
+                            + redirectUrl.getPath(),
+                    e);
         }
         created.createContext(redirectUrl.getPath(), exchange -> {
             try {
@@ -113,7 +113,7 @@ public final class LoopbackAuthorizationCodeReceiver implements AuthorizationCod
 
     private static void respond(HttpExchange exchange) throws IOException {
         byte[] body = ("<html><body><h2>bank2sheets</h2><p>Authorization received; "
-                + "you can close this window and return to the terminal.</p></body></html>")
+                        + "you can close this window and return to the terminal.</p></body></html>")
                 .getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
         exchange.sendResponseHeaders(200, body.length);

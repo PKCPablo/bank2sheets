@@ -6,13 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bank2sheets.Bank2SheetsException;
 import bank2sheets.model.Transaction;
-
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 class CategoryClassifierTest {
@@ -44,9 +42,8 @@ class CategoryClassifierTest {
 
     @Test
     void firstMatchWinsInFileOrder() {
-        CategoryClassifier classifier = CategoryClassifier.fromLines(List.of(
-                "Seguro\t-\tseguro",
-                "Comida\t-\tseguro mercado"));
+        CategoryClassifier classifier =
+                CategoryClassifier.fromLines(List.of("Seguro\t-\tseguro", "Comida\t-\tseguro mercado"));
         assertEquals("Seguro", classifier.categorize(tx("SEGURO MERCADO", "-10")));
     }
 
@@ -65,29 +62,29 @@ class CategoryClassifierTest {
 
     @Test
     void rejectsWrongFieldCountWithLineNumber() {
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> CategoryClassifier.fromLines(List.of("Comida\t-")));
+        Bank2SheetsException error =
+                assertThrows(Bank2SheetsException.class, () -> CategoryClassifier.fromLines(List.of("Comida\t-")));
         assertTrue(error.getMessage().contains("line 1"));
     }
 
     @Test
     void rejectsUnknownSignWithLineNumber() {
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> CategoryClassifier.fromLines(List.of("Comida\t?\tamazon")));
+        Bank2SheetsException error = assertThrows(
+                Bank2SheetsException.class, () -> CategoryClassifier.fromLines(List.of("Comida\t?\tamazon")));
         assertTrue(error.getMessage().contains("line 1"));
     }
 
     @Test
     void rejectsBlankCategoryWithLineNumber() {
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> CategoryClassifier.fromLines(List.of("\t-\tamazon")));
+        Bank2SheetsException error =
+                assertThrows(Bank2SheetsException.class, () -> CategoryClassifier.fromLines(List.of("\t-\tamazon")));
         assertTrue(error.getMessage().contains("line 1"));
     }
 
     @Test
     void rejectsMissingKeywordsWithLineNumber() {
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> CategoryClassifier.fromLines(List.of("Comida\t-\t")));
+        Bank2SheetsException error =
+                assertThrows(Bank2SheetsException.class, () -> CategoryClassifier.fromLines(List.of("Comida\t-\t")));
         assertTrue(error.getMessage().contains("line 1"));
     }
 
@@ -104,36 +101,61 @@ class CategoryClassifierTest {
     @Test
     void defaultResourceLoadsAndCategorizes() {
         CategoryClassifier classifier = CategoryClassifier.fromResource("/categories.tsv");
-        List<String> allowed = List.of("Trabajo", "Alquiler", "Suministros", "Internet", "Comida",
-                "ComFuera", "Actividades", "Gym", "Transporte", "Peluquero", "Seguro", "Puntual",
+        List<String> allowed = List.of(
+                "Trabajo",
+                "Alquiler",
+                "Suministros",
+                "Internet",
+                "Comida",
+                "ComFuera",
+                "Actividades",
+                "Gym",
+                "Transporte",
+                "Peluquero",
+                "Seguro",
+                "Puntual",
                 "Ahorro");
         List<String> expected = List.of(
-                "Trabajo",      // Nomina ACME / +1500
-                "Alquiler",     // ALQUILER PISO / -900
-                "Suministros",  // IBERDROLA / -80
-                "Internet",     // VODAFONE / -35
-                "Comida",       // COMPRA MERCADONA / -42.10
-                "ComFuera",     // RESTAURANTE EL SOL / -25
-                "ComFuera",     // UBER EATS / -18 (precede Transporte)
-                "Actividades",  // NETFLIX / -12
-                "Gym",          // GYM / -20
-                "Transporte",   // RENFE / -30
-                "Transporte",   // UBER / -9
-                "Peluquero",    // PELUQUERIA PEPE / -15
-                "Seguro",       // SEGURO MAPFRE / -45
-                "Puntual",      // GASTO EXTRAORDINARIO / -50
-                "Ahorro",       // TRASPASO AHORRO / -100
-                "Puntual",      // PAGO HACIENDA / -100
-                "Puntual",      // COMPRA AMAZON / -20
-                "Puntual");     // ALGO DESCONOCIDO / -10
+                "Trabajo", // Nomina ACME / +1500
+                "Alquiler", // ALQUILER PISO / -900
+                "Suministros", // IBERDROLA / -80
+                "Internet", // VODAFONE / -35
+                "Comida", // COMPRA MERCADONA / -42.10
+                "ComFuera", // RESTAURANTE EL SOL / -25
+                "ComFuera", // UBER EATS / -18 (precede Transporte)
+                "Actividades", // NETFLIX / -12
+                "Gym", // GYM / -20
+                "Transporte", // RENFE / -30
+                "Transporte", // UBER / -9
+                "Peluquero", // PELUQUERIA PEPE / -15
+                "Seguro", // SEGURO MAPFRE / -45
+                "Puntual", // GASTO EXTRAORDINARIO / -50
+                "Ahorro", // TRASPASO AHORRO / -100
+                "Puntual", // PAGO HACIENDA / -100
+                "Puntual", // COMPRA AMAZON / -20
+                "Puntual"); // ALGO DESCONOCIDO / -10
         List<String> descriptions = List.of(
-                "Nomina ACME", "ALQUILER PISO", "IBERDROLA", "VODAFONE", "COMPRA MERCADONA",
-                "RESTAURANTE EL SOL", "UBER EATS", "NETFLIX", "GYM", "RENFE", "UBER",
-                "PELUQUERIA PEPE", "SEGURO MAPFRE", "GASTO EXTRAORDINARIO", "TRASPASO AHORRO",
-                "PAGO HACIENDA", "COMPRA AMAZON", "ALGO DESCONOCIDO");
+                "Nomina ACME",
+                "ALQUILER PISO",
+                "IBERDROLA",
+                "VODAFONE",
+                "COMPRA MERCADONA",
+                "RESTAURANTE EL SOL",
+                "UBER EATS",
+                "NETFLIX",
+                "GYM",
+                "RENFE",
+                "UBER",
+                "PELUQUERIA PEPE",
+                "SEGURO MAPFRE",
+                "GASTO EXTRAORDINARIO",
+                "TRASPASO AHORRO",
+                "PAGO HACIENDA",
+                "COMPRA AMAZON",
+                "ALGO DESCONOCIDO");
         List<String> amounts = List.of(
-                "1500", "-900", "-80", "-35", "-42.10", "-25", "-18", "-12", "-20", "-30", "-9",
-                "-15", "-45", "-50", "-100", "-100", "-20", "-10");
+                "1500", "-900", "-80", "-35", "-42.10", "-25", "-18", "-12", "-20", "-30", "-9", "-15", "-45", "-50",
+                "-100", "-100", "-20", "-10");
 
         List<String> actual = new ArrayList<>();
         for (int i = 0; i < descriptions.size(); i++) {

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bank2sheets.CliTestSupport.Result;
-
 import org.junit.jupiter.api.Test;
 
 class MainTest {

@@ -159,6 +159,7 @@ Use the Maven wrapper, which auto-detects a JDK 25+: it keeps an active JDK 25+ 
 ```powershell
 .\scripts\mvn.ps1 test
 .\scripts\mvn.ps1 package
+.\scripts\mvn.ps1 verify
 ```
 
 If you prefer to run Maven directly, set the JDK 25 home per command as a fallback (this does not change your global environment):
@@ -166,9 +167,10 @@ If you prefer to run Maven directly, set the JDK 25 home per command as a fallba
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn test
 $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn package
+$env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn verify
 ```
 
-`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%.
+`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%. `mvn verify` is the full deterministic quality gate: it runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless (formatting check), and SpotBugs (static analysis) before producing the fat JAR — `test` and `package` are narrower commands that do not run the `verify`-bound static checks. To reformat the Java sources locally, run `.\scripts\mvn.ps1 spotless:apply` (Palantir Java Format).
 
 ## Run
 

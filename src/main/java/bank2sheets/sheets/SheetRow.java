@@ -24,11 +24,7 @@ import java.util.List;
  * to the visible row.
  */
 public record SheetRow(
-        LocalDate fecha,
-        BigDecimal importe,
-        String descripcion,
-        String transactionId,
-        String categoria) {
+        LocalDate fecha, BigDecimal importe, String descripcion, String transactionId, String categoria) {
 
     /** Column order; matches the spreadsheet header written by {@link GoogleSheetsClient} (must match HEADER_VALUES). */
     List<Object> values() {

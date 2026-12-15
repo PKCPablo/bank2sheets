@@ -10,10 +10,4 @@ import java.time.LocalDate;
  * renders them as numeric cells. Provider payload variations are normalized
  * into this shape by the {@link bank2sheets.openbanking.TransactionSource}.
  */
-public record Transaction(
-        String id,
-        String description,
-        BigDecimal amount,
-        String currency,
-        LocalDate madeOn) {
-}
+public record Transaction(String id, String description, BigDecimal amount, String currency, LocalDate madeOn) {}

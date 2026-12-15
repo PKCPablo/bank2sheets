@@ -1,19 +1,18 @@
 package bank2sheets.openbanking.enablebanking;
 
-import bank2sheets.Bank2SheetsException;
-
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bank2sheets.Bank2SheetsException;
 import bank2sheets.TestKeys;
 import bank2sheets.config.EnableBankingConfig;
+import bank2sheets.http.FakeHttp;
 import bank2sheets.http.HttpExchange.Response;
 import bank2sheets.model.Account;
 import bank2sheets.model.Transaction;
-import bank2sheets.http.FakeHttp;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.math.BigDecimal;
@@ -45,7 +44,8 @@ class EnableBankingClientTest {
 
     /** Stubs the BBVA/ES ASPSP list used by most connect tests. */
     private static void stubBbvaAspsp(FakeHttp http) {
-        http.stub("/aspsps?country=ES&psu_type=personal&service=AIS",
+        http.stub(
+                "/aspsps?country=ES&psu_type=personal&service=AIS",
                 "{\"aspsps\": [{\"name\": \"BBVA\", \"country\": \"ES\"}]}");
     }
 
@@ -58,8 +58,9 @@ class EnableBankingClientTest {
                   {"name": "BBVA", "country": "ES", "maximum_consent_validity": 15552000}
                 ]}
                 """);
-        http.stub("/auth", "{\"url\": \"https://auth.enablebanking.com/authorize?x=1\","
-                + " \"authorization_id\": \"auth-1\"}");
+        http.stub(
+                "/auth",
+                "{\"url\": \"https://auth.enablebanking.com/authorize?x=1\"," + " \"authorization_id\": \"auth-1\"}");
         EnableBankingClient client = client(http, () -> "https://cb?code=c&state=" + STATE);
 
         String url = client.connect();
@@ -79,13 +80,15 @@ class EnableBankingClientTest {
         // JWT header keeps kid/alg/typ; claims carry iss/aud/iat/exp.
         String jwt = auth.headers().get("Authorization").substring("Bearer ".length());
         String[] parts = jwt.split("\\.");
-        JsonObject header = JsonParser.parseString(new String(
-                Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject header = JsonParser.parseString(
+                        new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8))
+                .getAsJsonObject();
         assertEquals("app-1", header.get("kid").getAsString());
         assertEquals("RS256", header.get("alg").getAsString());
         assertEquals("JWT", header.get("typ").getAsString());
-        JsonObject claims = JsonParser.parseString(new String(
-                Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject claims = JsonParser.parseString(
+                        new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8))
+                .getAsJsonObject();
         assertEquals("enablebanking.com", claims.get("iss").getAsString());
         assertEquals("api.enablebanking.com", claims.get("aud").getAsString());
         assertEquals(NOW, claims.get("iat").getAsLong());
@@ -93,13 +96,16 @@ class EnableBankingClientTest {
 
         JsonObject body = JsonParser.parseString(auth.body()).getAsJsonObject();
         // maximum_consent_validity is in seconds (15552000 = 180 days).
-        String expectedValidUntil = Instant.ofEpochSecond(NOW).plusSeconds(15552000).toString();
+        String expectedValidUntil =
+                Instant.ofEpochSecond(NOW).plusSeconds(15552000).toString();
         String validUntil = body.getAsJsonObject("access").get("valid_until").getAsString();
         assertEquals(expectedValidUntil, validUntil);
         assertDoesNotThrow(() -> Instant.parse(validUntil));
         assertEquals("BBVA", body.getAsJsonObject("aspsp").get("name").getAsString());
         assertEquals("ES", body.getAsJsonObject("aspsp").get("country").getAsString());
-        assertEquals("http://127.0.0.1:8765/bank2sheets/callback", body.get("redirect_url").getAsString());
+        assertEquals(
+                "http://127.0.0.1:8765/bank2sheets/callback",
+                body.get("redirect_url").getAsString());
         assertEquals("personal", body.get("psu_type").getAsString());
         assertFalse(body.get("state").getAsString().isBlank());
     }
@@ -114,8 +120,11 @@ class EnableBankingClientTest {
         client.connect();
 
         JsonObject body = JsonParser.parseString(http.requests.get(1).body()).getAsJsonObject();
-        String expectedValidUntil = Instant.ofEpochSecond(NOW).plusSeconds(90 * 86400).toString();
-        assertEquals(expectedValidUntil, body.getAsJsonObject("access").get("valid_until").getAsString());
+        String expectedValidUntil =
+                Instant.ofEpochSecond(NOW).plusSeconds(90 * 86400).toString();
+        assertEquals(
+                expectedValidUntil,
+                body.getAsJsonObject("access").get("valid_until").getAsString());
     }
 
     @Test
@@ -125,8 +134,7 @@ class EnableBankingClientTest {
         stubAuth(http);
         EnableBankingClient client = client(http, () -> "https://cb?code=c&state=other-state");
         client.connect();
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                client::findConnectionId);
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, client::findConnectionId);
         assertTrue(error.getMessage().contains("state mismatch"));
     }
 
@@ -137,13 +145,15 @@ class EnableBankingClientTest {
         stubAuth(http);
         http.stub("/sessions", "{\"session_id\": \"sess-1\", \"status\": \"AUTHORIZED\"}");
         AtomicReference<String> state = new AtomicReference<>();
-        EnableBankingClient client = client(http,
-                () -> "https://cb?code=the-code&state=" + state.get());
+        EnableBankingClient client = client(http, () -> "https://cb?code=the-code&state=" + state.get());
         client.connect();
 
         // Echo the real state generated by connect() (request 0 = /aspsps, 1 = /auth).
         FakeHttp.Request auth = http.requests.get(1);
-        state.set(JsonParser.parseString(auth.body()).getAsJsonObject().get("state").getAsString());
+        state.set(JsonParser.parseString(auth.body())
+                .getAsJsonObject()
+                .get("state")
+                .getAsString());
 
         assertEquals("sess-1", client.findConnectionId());
 
@@ -182,8 +192,7 @@ class EnableBankingClientTest {
         client.setSessionId("sess-1");
 
         assertEquals(
-                List.of(new Account("uuid-1", "Cuenta Nominas"), new Account("uuid-2", "")),
-                client.listAccounts());
+                List.of(new Account("uuid-1", "Cuenta Nominas"), new Account("uuid-2", "")), client.listAccounts());
     }
 
     @Test
@@ -215,17 +224,34 @@ class EnableBankingClientTest {
         List<Transaction> transactions = client.fetchTransactions("uuid-1");
 
         assertEquals(3, transactions.size());
-        assertEquals(new Transaction(refId("ref-1", "2026-08-01|1200.50|EUR|Nomina agosto|"),
-                "Nomina agosto", new BigDecimal("1200.50"), "EUR", LocalDate.of(2026, 8, 1)),
+        assertEquals(
+                new Transaction(
+                        refId("ref-1", "2026-08-01|1200.50|EUR|Nomina agosto|"),
+                        "Nomina agosto",
+                        new BigDecimal("1200.50"),
+                        "EUR",
+                        LocalDate.of(2026, 8, 1)),
                 transactions.get(0));
-        assertEquals(new Transaction(refId("tid-2", "2026-08-02|-3.20|EUR|Cafe Central|"),
-                "Cafe Central", new BigDecimal("-3.20"), "EUR", LocalDate.of(2026, 8, 2)),
+        assertEquals(
+                new Transaction(
+                        refId("tid-2", "2026-08-02|-3.20|EUR|Cafe Central|"),
+                        "Cafe Central",
+                        new BigDecimal("-3.20"),
+                        "EUR",
+                        LocalDate.of(2026, 8, 2)),
                 transactions.get(1));
         Transaction third = transactions.get(2);
-        assertEquals(new Transaction(hashId("2026-08-03|-9.99|EUR|Suscripcion|"), "Suscripcion",
-                new BigDecimal("-9.99"), "EUR", LocalDate.of(2026, 8, 3)), third);
+        assertEquals(
+                new Transaction(
+                        hashId("2026-08-03|-9.99|EUR|Suscripcion|"),
+                        "Suscripcion",
+                        new BigDecimal("-9.99"),
+                        "EUR",
+                        LocalDate.of(2026, 8, 3)),
+                third);
         assertEquals(2, http.requests.size());
-        assertEquals(BASE + "/accounts/uuid-1/transactions?transaction_status=BOOK&continuation_key=page%2B2%3D",
+        assertEquals(
+                BASE + "/accounts/uuid-1/transactions?transaction_status=BOOK&continuation_key=page%2B2%3D",
                 http.requests.get(1).url());
     }
 
@@ -245,7 +271,8 @@ class EnableBankingClientTest {
         Transaction transaction = client.fetchTransactions("uuid-1").get(0);
 
         assertEquals("GYM", transaction.description());
-        assertEquals(refId("ref-1", "2026-08-01|1200.50|EUR|TRANSFERENCIAS // TRANSFERENCIA REALIZADA //   GYM  |"),
+        assertEquals(
+                refId("ref-1", "2026-08-01|1200.50|EUR|TRANSFERENCIAS // TRANSFERENCIA REALIZADA //   GYM  |"),
                 transaction.id());
     }
 
@@ -262,7 +289,8 @@ class EnableBankingClientTest {
                 """);
         EnableBankingClient client = client(http, () -> "");
 
-        assertEquals("  Nomina agosto  ", client.fetchTransactions("uuid-1").get(0).description());
+        assertEquals(
+                "  Nomina agosto  ", client.fetchTransactions("uuid-1").get(0).description());
     }
 
     @Test
@@ -344,8 +372,7 @@ class EnableBankingClientTest {
         EnableBankingClient client = client(http, () -> "");
         client.setSessionId("sess-1");
 
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                client::listAccounts);
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, client::listAccounts);
         assertTrue(error.getMessage().contains("no accounts array"));
     }
 
@@ -389,7 +416,8 @@ class EnableBankingClientTest {
                    "status": "PDNG", "balance_after_transaction": "42.00"}
                 ]}
                 """);
-        Transaction second = client(refetch, () -> "").fetchTransactions("uuid-1").get(0);
+        Transaction second =
+                client(refetch, () -> "").fetchTransactions("uuid-1").get(0);
         assertEquals(first.id(), second.id());
 
         // Different amount -> different id.
@@ -401,7 +429,8 @@ class EnableBankingClientTest {
                    "note": "Cafe", "value_date": "2026-08-04"}
                 ]}
                 """);
-        Transaction third = client(changed, () -> "").fetchTransactions("uuid-1").get(0);
+        Transaction third =
+                client(changed, () -> "").fetchTransactions("uuid-1").get(0);
         assertTrue(third.id().startsWith("eb:sha256:"));
         assertFalse(third.id().equals(first.id()));
     }
@@ -417,8 +446,7 @@ class EnableBankingClientTest {
                 """);
         EnableBankingClient client = client(http, () -> "");
 
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> client.fetchTransactions("uuid-1"));
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, () -> client.fetchTransactions("uuid-1"));
         assertTrue(error.getMessage().contains("booking_date/value_date/transaction_date"));
     }
 
@@ -428,8 +456,7 @@ class EnableBankingClientTest {
         http.responses.put("/sessions/sess-1", new Response(401, "{\"error\": \"bad token\"}"));
         EnableBankingClient client = client(http, () -> "");
 
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> client.isActive("sess-1"));
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, () -> client.isActive("sess-1"));
         assertTrue(error.getMessage().contains("401"));
         assertTrue(error.getMessage().contains("GET"));
         assertTrue(error.getMessage().contains("/sessions/sess-1"));
@@ -440,15 +467,17 @@ class EnableBankingClientTest {
     @Test
     void rateLimitFailureExplainsSpentBackgroundAllowance() {
         FakeHttp http = new FakeHttp(BASE);
-        http.responses.put("/accounts/uuid-1/transactions?transaction_status=BOOK", new Response(429,
-                "{\"code\":429,\"message\":\"[HUB046] Allowed number of accesses exceeded for consent.\","
-                        + "\"detail\":{\"message\":\"[HUB046] Allowed number of accesses exceeded for consent.\","
-                        + "\"error_name\":\"RateLimitException\",\"error_data\":{}},"
-                        + "\"error\":\"ASPSP_RATE_LIMIT_EXCEEDED\"}"));
+        http.responses.put(
+                "/accounts/uuid-1/transactions?transaction_status=BOOK",
+                new Response(
+                        429,
+                        "{\"code\":429,\"message\":\"[HUB046] Allowed number of accesses exceeded for consent.\","
+                                + "\"detail\":{\"message\":\"[HUB046] Allowed number of accesses exceeded for consent.\","
+                                + "\"error_name\":\"RateLimitException\",\"error_data\":{}},"
+                                + "\"error\":\"ASPSP_RATE_LIMIT_EXCEEDED\"}"));
         EnableBankingClient client = client(http, () -> "");
 
-        Bank2SheetsException error = assertThrows(Bank2SheetsException.class,
-                () -> client.fetchTransactions("uuid-1"));
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, () -> client.fetchTransactions("uuid-1"));
         assertTrue(error.getMessage().contains("429"));
         assertTrue(error.getMessage().contains("ASPSP_RATE_LIMIT_EXCEEDED"));
         assertTrue(error.getMessage().contains("background AIS access allowance"));
@@ -468,9 +497,10 @@ class EnableBankingClientTest {
     /** Mirrors the client's canonical fallback: {@code eb:sha256:} + sha256 hex of the fields. */
     private static String hashId(String canonical) {
         try {
-            return HASH_PREFIX + HexFormat.of().formatHex(
-                    java.security.MessageDigest.getInstance("SHA-256")
-                            .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+            return HASH_PREFIX
+                    + HexFormat.of()
+                            .formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -486,12 +516,12 @@ class EnableBankingClientTest {
 
     /** Config with explicit ASPSP settings; blank values default to BBVA/ES/personal. */
     private static EnableBankingConfig config(String name, String country, String psuType) {
-        return new EnableBankingConfig("app-1", TestKeys.base64Pem(),
-                "http://127.0.0.1:8765/bank2sheets/callback", name, country, psuType);
+        return new EnableBankingConfig(
+                "app-1", TestKeys.base64Pem(), "http://127.0.0.1:8765/bank2sheets/callback", name, country, psuType);
     }
 
-    private static EnableBankingClient client(FakeHttp http, AuthorizationCodeReceiver receiver,
-            EnableBankingConfig config) {
+    private static EnableBankingClient client(
+            FakeHttp http, AuthorizationCodeReceiver receiver, EnableBankingConfig config) {
         return new EnableBankingClient(config, http, receiver, () -> NOW);
     }
 
@@ -509,29 +539,34 @@ class EnableBankingClientTest {
 
         client.connect();
 
-        assertEquals(BASE + "/aspsps?country=ES&psu_type=personal&service=AIS",
+        assertEquals(
+                BASE + "/aspsps?country=ES&psu_type=personal&service=AIS",
                 http.requests.get(0).url());
         JsonObject body = JsonParser.parseString(http.requests.get(1).body()).getAsJsonObject();
         assertEquals("Santander", body.getAsJsonObject("aspsp").get("name").getAsString());
         assertEquals("ES", body.getAsJsonObject("aspsp").get("country").getAsString());
         assertEquals("personal", body.get("psu_type").getAsString());
         // maximum_consent_validity is in seconds (2592000 = 30 days).
-        String expectedValidUntil = Instant.ofEpochSecond(NOW).plusSeconds(2592000).toString();
-        assertEquals(expectedValidUntil, body.getAsJsonObject("access").get("valid_until").getAsString());
+        String expectedValidUntil =
+                Instant.ofEpochSecond(NOW).plusSeconds(2592000).toString();
+        assertEquals(
+                expectedValidUntil,
+                body.getAsJsonObject("access").get("valid_until").getAsString());
     }
 
     @Test
     void connectUsesConfiguredCountryAndPsuType() {
         FakeHttp http = new FakeHttp(BASE);
-        http.stub("/aspsps?country=DE&psu_type=business&service=AIS",
+        http.stub(
+                "/aspsps?country=DE&psu_type=business&service=AIS",
                 "{\"aspsps\": [{\"name\": \"Deutsche Bank\", \"country\": \"DE\"}]}");
         stubAuth(http);
-        EnableBankingClient client = client(http, () -> "",
-                config("Deutsche Bank", "de", "Business"));
+        EnableBankingClient client = client(http, () -> "", config("Deutsche Bank", "de", "Business"));
 
         client.connect();
 
-        assertEquals(BASE + "/aspsps?country=DE&psu_type=business&service=AIS",
+        assertEquals(
+                BASE + "/aspsps?country=DE&psu_type=business&service=AIS",
                 http.requests.get(0).url());
         JsonObject body = JsonParser.parseString(http.requests.get(1).body()).getAsJsonObject();
         assertEquals("Deutsche Bank", body.getAsJsonObject("aspsp").get("name").getAsString());
@@ -551,5 +586,4 @@ class EnableBankingClientTest {
         assertTrue(error.getMessage().contains("personal"));
         assertEquals(1, http.requests.size());
     }
-
 }

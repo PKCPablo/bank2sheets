@@ -31,15 +31,25 @@ public record AppConfig(
         String payrollConcept) {
 
     /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal) and the payroll concept (off). */
-    public AppConfig(String enableBankingAppId, String enableBankingPrivateKeyB64,
-            String enableBankingRedirectUrl, String enableBankingSessionId,
+    public AppConfig(
+            String enableBankingAppId,
+            String enableBankingPrivateKeyB64,
+            String enableBankingRedirectUrl,
+            String enableBankingSessionId,
             AccountConfig account) {
-        this(enableBankingAppId, enableBankingPrivateKeyB64, enableBankingRedirectUrl,
-                enableBankingSessionId, "", "", "", account, "");
+        this(
+                enableBankingAppId,
+                enableBankingPrivateKeyB64,
+                enableBankingRedirectUrl,
+                enableBankingSessionId,
+                "",
+                "",
+                "",
+                account,
+                "");
     }
 
-    public AppConfig {
-    }
+    public AppConfig {}
 
     public static AppConfig fromEnv() {
         return fromEnv(System.getenv());
@@ -47,9 +57,16 @@ public record AppConfig(
 
     /** Returns a copy with the persisted Enable Banking session id replaced. */
     public AppConfig withProviderState(String sessionId) {
-        return new AppConfig(enableBankingAppId, enableBankingPrivateKeyB64,
-                enableBankingRedirectUrl, sessionId, enableBankingAspspName,
-                enableBankingAspspCountry, enableBankingPsuType, account, payrollConcept);
+        return new AppConfig(
+                enableBankingAppId,
+                enableBankingPrivateKeyB64,
+                enableBankingRedirectUrl,
+                sessionId,
+                enableBankingAspspName,
+                enableBankingAspspCountry,
+                enableBankingPsuType,
+                account,
+                payrollConcept);
     }
 
     /**
@@ -64,9 +81,8 @@ public record AppConfig(
         if (!enableBankingAppId.isBlank()) {
             return "enablebanking";
         }
-        throw new Bank2SheetsException(
-                "no accounts or provider credentials configured; set BANK2SHEETS_ACCOUNTS "
-                        + "(e.g. enablebanking:<uuid>), or provider credentials (ENABLE_BANKING_APP_ID)");
+        throw new Bank2SheetsException("no accounts or provider credentials configured; set BANK2SHEETS_ACCOUNTS "
+                + "(e.g. enablebanking:<uuid>), or provider credentials (ENABLE_BANKING_APP_ID)");
     }
 
     /** The Enable Banking session id field (blank when unset). */
@@ -76,8 +92,12 @@ public record AppConfig(
 
     /** Enable Banking credentials validated by {@link EnableBankingConfig} (throws when blank). */
     public EnableBankingConfig enableBankingConfig() {
-        return new EnableBankingConfig(enableBankingAppId, enableBankingPrivateKeyB64,
-                enableBankingRedirectUrl, enableBankingAspspName, enableBankingAspspCountry,
+        return new EnableBankingConfig(
+                enableBankingAppId,
+                enableBankingPrivateKeyB64,
+                enableBankingRedirectUrl,
+                enableBankingAspspName,
+                enableBankingAspspCountry,
                 enableBankingPsuType);
     }
 

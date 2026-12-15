@@ -24,8 +24,8 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Build fat JAR (tests + JaCoCo)
-        run: mvn -B -q package
+      - name: Build fat JAR (tests + JaCoCo + static analysis)
+        run: mvn -B -q verify
 
       - name: Sync transactions to Google Sheets
         env:

@@ -7,8 +7,7 @@ import com.google.gson.JsonParser;
 /** Small Gson helpers shared by the HTTP-backed clients. */
 public final class JsonSupport {
 
-    private JsonSupport() {
-    }
+    private JsonSupport() {}
 
     /** Parses a response body as a JSON object. */
     public static JsonObject parseObject(String body) {

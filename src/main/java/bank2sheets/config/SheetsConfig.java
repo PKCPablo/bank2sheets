@@ -13,7 +13,6 @@ public record SheetsConfig(String serviceAccountB64, String spreadsheetId) {
     public static SheetsConfig fromEnv() {
         Map<String, String> env = System.getenv();
         return new SheetsConfig(
-                env.getOrDefault("GOOGLE_SERVICE_ACCOUNT_B64", ""),
-                env.getOrDefault("GOOGLE_SPREADSHEET_ID", ""));
+                env.getOrDefault("GOOGLE_SERVICE_ACCOUNT_B64", ""), env.getOrDefault("GOOGLE_SPREADSHEET_ID", ""));
     }
 }

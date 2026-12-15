@@ -35,3 +35,9 @@ Adopt `scripts/mvn.ps1` and `scripts/run.ps1` as the canonical development entry
 
 - JDK discovery raised to **JDK 25+**: `scripts/jdk.ps1` resolves an active JDK 25+ `JAVA_HOME`, then a `jdk-25*` installation under `C:\Program Files\Java`, then a JDK 25+ `java` on `PATH`; `mvn.ps1` and `run.ps1` delegate to it. Local prerequisite installed 2026-12-02: Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25` (junction to `Eclipse Adoptium\jdk-25.0.5.10002-hotspot`); the machine's active `JAVA_HOME` (JDK 8) is correctly rejected.
 - Plugin versions at this baseline: Surefire 3.6.1, JaCoCo 0.8.16 (BUNDLE LINE ≥ 0.80 gate unchanged), shade 3.6.2. Validation: `mvn.ps1 -version` → Java 25.0.5.1; `mvn test` green (150 tests, JaCoCo line coverage 92.36%); `mvn package` + `run.ps1 help` OK.
+
+## Implementation note (2026-12-15)
+
+- Static analysis toolchain added to the build (`plans/2026-12-15_015651-static-analysis-toolchain.md`): Maven Enforcer 3.7.0 (requires Java `[25,)` and Maven `[3.9.9,)`, bound at `validate`), Spotless 3.12.0 with Palantir Java Format 2.103.0 (`formatJavadoc=false`; `spotless:apply` is the local formatting command, `spotless:check` bound to `verify`), and SpotBugs 4.10.5.0 (SpotBugs 4.10.5, `effort=Max`, `threshold=High`, `failOnError=true`; bound to `verify`). JaCoCo 0.8.16 unchanged; PMD and Checkstyle deliberately deferred.
+- `mvn verify` is now the full deterministic quality gate: Enforcer + JUnit/JaCoCo suite + Spotless + SpotBugs + the fat JAR in one build. The scheduled workflow's build step changed from `mvn -B -q package` to `mvn -B -q verify` (step name `Build fat JAR (tests + JaCoCo + static analysis)`), so the gate also runs on the scheduled sync.
+- Formatting baseline: the mechanical Palantir reformat was applied across the Java tree (38 files) via `spotless:apply`; no behavior change. SpotBugs reported zero high-priority findings, so no source fixes and no `config/spotbugs-exclude.xml` were needed.

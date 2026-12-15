@@ -13,8 +13,7 @@ public interface AuthorizationCodeReceiver {
      * authorization URL is opened in the browser, so the redirect cannot hit a
      * closed port. No-op for receivers that bind lazily or need no listener.
      */
-    default void start() {
-    }
+    default void start() {}
 
     /**
      * Blocks until the callback arrives (or the user pastes it) and returns the

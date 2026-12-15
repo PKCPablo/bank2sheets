@@ -74,8 +74,12 @@ public final class Main {
      * @param stateFile runtime state file that {@code connect} writes to (gitignored)
      * @param waitForEnter interactive pause between printing the URL and confirming the connection
      */
-    Main(Function<AppConfig, TransactionSource> sources, Supplier<AppConfig> config, Supplier<GoogleSheetsClient> sheets,
-            Path stateFile, Runnable waitForEnter) {
+    Main(
+            Function<AppConfig, TransactionSource> sources,
+            Supplier<AppConfig> config,
+            Supplier<GoogleSheetsClient> sheets,
+            Path stateFile,
+            Runnable waitForEnter) {
         this(sources, config, sheets, stateFile, waitForEnter, YearMonth::now);
     }
 
@@ -83,8 +87,13 @@ public final class Main {
      * Same as above with an injectable current month, so tests can pin the
      * month used by the post-append protection pass in {@code sync}.
      */
-    Main(Function<AppConfig, TransactionSource> sources, Supplier<AppConfig> config, Supplier<GoogleSheetsClient> sheets,
-            Path stateFile, Runnable waitForEnter, Supplier<YearMonth> currentMonth) {
+    Main(
+            Function<AppConfig, TransactionSource> sources,
+            Supplier<AppConfig> config,
+            Supplier<GoogleSheetsClient> sheets,
+            Path stateFile,
+            Runnable waitForEnter,
+            Supplier<YearMonth> currentMonth) {
         this.sources = sources;
         this.config = config;
         this.sheets = sheets;
@@ -102,9 +111,12 @@ public final class Main {
      * Split from {@link #main(String[])} so tests exercise it without System.exit.
      */
     public static int run(String[] args) {
-        return new Main(ProviderSources::create, AppConfig::fromEnv,
-                () -> GoogleSheetsClient.create(SheetsConfig.fromEnv()), Path.of(STATE_FILE),
-                Main::interactiveWait)
+        return new Main(
+                        ProviderSources::create,
+                        AppConfig::fromEnv,
+                        () -> GoogleSheetsClient.create(SheetsConfig.fromEnv()),
+                        Path.of(STATE_FILE),
+                        Main::interactiveWait)
                 .dispatch(args);
     }
 
@@ -155,7 +167,8 @@ public final class Main {
                 TransactionSource connected = sources.apply(cfg.withProviderState(connectionId));
                 System.out.println("Available accounts:");
                 for (Account account : connected.listAccounts()) {
-                    System.out.println("  " + account.id() + (account.name().isBlank() ? "" : " (" + account.name() + ")"));
+                    System.out.println(
+                            "  " + account.id() + (account.name().isBlank() ? "" : " (" + account.name() + ")"));
                 }
                 System.out.println("Set BANK2SHEETS_ACCOUNTS=" + provider + ":<accountId> for `fetch`/`sync`.");
             } catch (Bank2SheetsException | IllegalStateException e) {
@@ -179,8 +192,8 @@ public final class Main {
             AccountConfig account = resolved.account();
             List<Transaction> transactions = source.fetchTransactions(account.providerAccountId());
             String name = displayName(account, source);
-            System.out.println("Account " + account.providerAccountId() + " (" + name + "): "
-                    + transactions.size() + " transaction(s)");
+            System.out.println("Account " + account.providerAccountId() + " (" + name + "): " + transactions.size()
+                    + " transaction(s)");
             for (Transaction transaction : transactions) {
                 System.out.println(toJson(transaction));
             }
@@ -209,8 +222,8 @@ public final class Main {
     private AppConfig requireFetchConfig(String command) {
         AppConfig cfg = config.get();
         if (cfg.account() == null) {
-            System.err.println(command + ": no account configured; set BANK2SHEETS_ACCOUNTS "
-                    + "(e.g. enablebanking:<uuid>)");
+            System.err.println(
+                    command + ": no account configured; set BANK2SHEETS_ACCOUNTS " + "(e.g. enablebanking:<uuid>)");
             return null;
         }
         AppConfig resolved = withProviderState(cfg);
@@ -268,18 +281,23 @@ public final class Main {
                     continue;
                 }
                 String categoria = classifier.categorize(transaction);
-                SheetRow row = new SheetRow(transaction.madeOn(), transaction.amount(),
-                        transaction.description(), transaction.id(), categoria);
+                SheetRow row = new SheetRow(
+                        transaction.madeOn(),
+                        transaction.amount(),
+                        transaction.description(),
+                        transaction.id(),
+                        categoria);
                 if (isPayroll(transaction, payrollConcept)) {
-                    payrollByMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()).plusMonths(1),
-                            m -> new ArrayList<>()).add(row);
+                    payrollByMonth
+                            .computeIfAbsent(
+                                    YearMonth.from(transaction.madeOn()).plusMonths(1), m -> new ArrayList<>())
+                            .add(row);
                 } else {
-                    byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()),
-                            m -> new ArrayList<>()).add(row);
+                    byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()), m -> new ArrayList<>())
+                            .add(row);
                 }
             }
-            int appended = appendNew(sheetsClient, payrollByMonth, true)
-                    + appendNew(sheetsClient, byMonth, false);
+            int appended = appendNew(sheetsClient, payrollByMonth, true) + appendNew(sheetsClient, byMonth, false);
             int protectedMonths = sheetsClient.protectCompletedMonths(currentMonth.get());
             System.out.println("sync: fetched " + fetched + " transaction(s), appended " + appended
                     + " new row(s), skipped " + (fetched - appended) + " duplicate(s), protected "
@@ -303,8 +321,8 @@ public final class Main {
      * ledger), prepending them at row 2 when {@code prepend} is set (payroll)
      * and appending otherwise; returns the number of rows written.
      */
-    private static int appendNew(GoogleSheetsClient sheetsClient, Map<YearMonth, List<SheetRow>> byMonth,
-            boolean prepend) {
+    private static int appendNew(
+            GoogleSheetsClient sheetsClient, Map<YearMonth, List<SheetRow>> byMonth, boolean prepend) {
         int appended = 0;
         for (Map.Entry<YearMonth, List<SheetRow>> entry : byMonth.entrySet()) {
             YearMonth month = entry.getKey();

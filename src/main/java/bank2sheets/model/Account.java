@@ -6,5 +6,4 @@ package bank2sheets.model;
  * The {@code id} is the provider-side account id; the name is a
  * provider-provided display name.
  */
-public record Account(String id, String name) {
-}
+public record Account(String id, String name) {}

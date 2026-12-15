@@ -54,10 +54,10 @@ public class FakeHttp implements HttpExchange {
             return sequence.poll();
         }
         Response response = responses.get(key);
-        return response == null ? new Response(404,
-                "{\"error\": {\"message\": \"no stub for %s\"}}".formatted(key)) : response;
+        return response == null
+                ? new Response(404, "{\"error\": {\"message\": \"no stub for %s\"}}".formatted(key))
+                : response;
     }
 
-    public record Request(String method, String url, Map<String, String> headers, String body) {
-    }
+    public record Request(String method, String url, Map<String, String> headers, String body) {}
 }

@@ -19,27 +19,26 @@ import java.util.Base64;
  */
 public final class Rs256Jwt {
 
-    private Rs256Jwt() {
-    }
+    private Rs256Jwt() {}
 
     /**
      * Encodes a compact JWT: {@code base64url(header).base64url(claims).base64url(signature)}
      * with {@code SHA256withRSA} and raw base64url (no {@code =} padding).
      */
     public static String encode(String headerJson, String claimsJson, String privateKeyPem) {
-        String signingInput = base64Url(headerJson.getBytes(StandardCharsets.UTF_8))
-                + "." + base64Url(claimsJson.getBytes(StandardCharsets.UTF_8));
+        String signingInput = base64Url(headerJson.getBytes(StandardCharsets.UTF_8)) + "."
+                + base64Url(claimsJson.getBytes(StandardCharsets.UTF_8));
         return signingInput + "." + base64Url(sign(signingInput.getBytes(StandardCharsets.UTF_8), privateKeyPem));
     }
 
     /** Signs the JWT signing input with the RSA key (PKCS#8 PEM). */
     static byte[] sign(byte[] data, String privateKeyPem) {
         try {
-            String der = privateKeyPem
-                    .replace("-----BEGIN PRIVATE KEY-----", "")
-                    .replace("-----END PRIVATE KEY-----", "");
+            String der =
+                    privateKeyPem.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "");
             PrivateKey privateKey = KeyFactory.getInstance("RSA")
-                    .generatePrivate(new PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(der)));
+                    .generatePrivate(
+                            new PKCS8EncodedKeySpec(Base64.getMimeDecoder().decode(der)));
             Signature signature = Signature.getInstance("SHA256withRSA");
             signature.initSign(privateKey);
             signature.update(data);

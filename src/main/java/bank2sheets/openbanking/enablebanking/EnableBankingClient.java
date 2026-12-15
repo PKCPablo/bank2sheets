@@ -1,7 +1,6 @@
 package bank2sheets.openbanking.enablebanking;
 
 import bank2sheets.Bank2SheetsException;
-
 import bank2sheets.config.EnableBankingConfig;
 import bank2sheets.http.HttpExchange;
 import bank2sheets.http.HttpExchange.Response;
@@ -13,6 +12,9 @@ import bank2sheets.openbanking.TransactionSource;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,9 +28,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.net.URI;
-import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.util.function.LongSupplier;
 
 /**
@@ -63,16 +62,18 @@ public final class EnableBankingClient implements TransactionSource {
         this.sessionId = sessionId;
     }
 
-    public EnableBankingClient(EnableBankingConfig config, HttpExchange http,
-            AuthorizationCodeReceiver receiver, LongSupplier epochSeconds) {
+    public EnableBankingClient(
+            EnableBankingConfig config,
+            HttpExchange http,
+            AuthorizationCodeReceiver receiver,
+            LongSupplier epochSeconds) {
         this.config = config;
         this.http = http;
         this.receiver = receiver;
         this.epochSeconds = epochSeconds;
     }
 
-    public EnableBankingClient(EnableBankingConfig config, HttpExchange http,
-            AuthorizationCodeReceiver receiver) {
+    public EnableBankingClient(EnableBankingConfig config, HttpExchange http, AuthorizationCodeReceiver receiver) {
         this(config, http, receiver, () -> Instant.now().getEpochSecond());
     }
 
@@ -81,12 +82,16 @@ public final class EnableBankingClient implements TransactionSource {
         JsonObject listed = findAspsp();
         // maximum_consent_validity is in seconds (e.g. 15552000 = 180 days).
         long validitySeconds = listed.has("maximum_consent_validity")
-                ? listed.get("maximum_consent_validity").getAsLong() : DEFAULT_CONSENT_VALIDITY_SECONDS;
+                ? listed.get("maximum_consent_validity").getAsLong()
+                : DEFAULT_CONSENT_VALIDITY_SECONDS;
         pendingState = UUID.randomUUID().toString();
 
         JsonObject access = new JsonObject();
-        access.addProperty("valid_until",
-                Instant.ofEpochSecond(epochSeconds.getAsLong()).plusSeconds(validitySeconds).toString());
+        access.addProperty(
+                "valid_until",
+                Instant.ofEpochSecond(epochSeconds.getAsLong())
+                        .plusSeconds(validitySeconds)
+                        .toString());
         JsonObject aspsp = new JsonObject();
         aspsp.addProperty("name", config.aspspName());
         aspsp.addProperty("country", config.aspspCountry());
@@ -113,8 +118,8 @@ public final class EnableBankingClient implements TransactionSource {
         String callbackUrl = receiver.awaitCallbackUrl();
         String state = queryParam(callbackUrl, "state");
         if (!pendingState.equals(state)) {
-            throw new Bank2SheetsException("Authorization state mismatch: expected " + pendingState
-                    + " but callback carried " + state);
+            throw new Bank2SheetsException(
+                    "Authorization state mismatch: expected " + pendingState + " but callback carried " + state);
         }
         String code = queryParam(callbackUrl, "code");
         if (code.isBlank()) {
@@ -144,8 +149,7 @@ public final class EnableBankingClient implements TransactionSource {
         String sessionId = configSessionId();
         JsonObject session = request("GET", "/sessions/" + sessionId, null);
         if (!session.has("accounts") || !session.get("accounts").isJsonArray()) {
-            throw new Bank2SheetsException(
-                    "Enable Banking session response carries no accounts array: " + session);
+            throw new Bank2SheetsException("Enable Banking session response carries no accounts array: " + session);
         }
         List<Account> accounts = new ArrayList<>();
         // accounts is an array of UUID strings; names come from the details endpoint.
@@ -241,7 +245,8 @@ public final class EnableBankingClient implements TransactionSource {
 
     /** Amount with the DBIT sign applied; the same value stored on the {@link Transaction}. */
     private static BigDecimal signedAmount(JsonObject t) {
-        BigDecimal value = new BigDecimal(t.getAsJsonObject("transaction_amount").get("amount").getAsString());
+        BigDecimal value = new BigDecimal(
+                t.getAsJsonObject("transaction_amount").get("amount").getAsString());
         return "DBIT".equals(JsonSupport.stringOrEmpty(t, "credit_debit_indicator")) ? value.negate() : value;
     }
 
@@ -253,8 +258,8 @@ public final class EnableBankingClient implements TransactionSource {
                 return date.substring(0, 10);
             }
         }
-        throw new Bank2SheetsException("Enable Banking transaction carries no "
-                + "booking_date/value_date/transaction_date: " + t);
+        throw new Bank2SheetsException(
+                "Enable Banking transaction carries no " + "booking_date/value_date/transaction_date: " + t);
     }
 
     /** Display description: the transaction concept. */
@@ -320,9 +325,12 @@ public final class EnableBankingClient implements TransactionSource {
 
     /** Looks up the configured ASPSP via {@code GET /aspsps}; fails fast when it is not listed. */
     private JsonObject findAspsp() {
-        JsonObject result = request("GET", "/aspsps?country="
-                + encode(config.aspspCountry()) + "&psu_type=" + encode(config.psuType())
-                + "&service=AIS", null);
+        JsonObject result = request(
+                "GET",
+                "/aspsps?country="
+                        + encode(config.aspspCountry()) + "&psu_type=" + encode(config.psuType())
+                        + "&service=AIS",
+                null);
         for (JsonElement element : result.getAsJsonArray("aspsps")) {
             JsonObject aspsp = element.getAsJsonObject();
             if (config.aspspName().equals(JsonSupport.stringOrEmpty(aspsp, "name"))
@@ -341,8 +349,8 @@ public final class EnableBankingClient implements TransactionSource {
 
     private String configSessionId() {
         if (sessionId == null || sessionId.isBlank()) {
-            throw new Bank2SheetsException("No Enable Banking session id available; complete the "
-                    + "connect flow first");
+            throw new Bank2SheetsException(
+                    "No Enable Banking session id available; complete the " + "connect flow first");
         }
         return sessionId;
     }
@@ -374,8 +382,8 @@ public final class EnableBankingClient implements TransactionSource {
      * for diagnostics.
      */
     private static Bank2SheetsException failure(String method, String path, Response response) {
-        String message = "Enable Banking request failed (HTTP " + response.status()
-                + "): " + method + " " + path + " -> " + response.body();
+        String message = "Enable Banking request failed (HTTP " + response.status() + "): " + method + " " + path
+                + " -> " + response.body();
         if (response.status() == 429
                 && response.body().toUpperCase(Locale.ROOT).contains("ASPSP_RATE_LIMIT_EXCEEDED")) {
             message += " The bank's background AIS access allowance for this consent is used up"
@@ -413,8 +421,7 @@ public final class EnableBankingClient implements TransactionSource {
     /** Decodes the base64 env value into the PKCS#8 PEM text. */
     private String privateKeyPem() {
         try {
-            return new String(Base64.getDecoder().decode(config.privateKeyB64()),
-                    StandardCharsets.UTF_8);
+            return new String(Base64.getDecoder().decode(config.privateKeyB64()), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             throw new Bank2SheetsException(
                     "ENABLE_BANKING_PRIVATE_KEY_B64 is not valid base64 (expected base64 PKCS#8 PEM)", e);
@@ -428,7 +435,9 @@ public final class EnableBankingClient implements TransactionSource {
         }
         for (String pair : query.split("&")) {
             int eq = pair.indexOf('=');
-            if (eq > 0 && URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8).equals(name)) {
+            if (eq > 0
+                    && URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8)
+                            .equals(name)) {
                 return URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
             }
         }
@@ -437,9 +446,8 @@ public final class EnableBankingClient implements TransactionSource {
 
     private static String sha256Hex(String input) {
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256")
-                            .digest(input.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new Bank2SheetsException("SHA-256 unavailable", e);
         }

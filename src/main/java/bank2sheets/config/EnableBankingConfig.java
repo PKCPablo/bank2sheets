@@ -21,8 +21,7 @@ import java.util.Locale;
  * to these defaults.
  */
 public record EnableBankingConfig(
-        String appId, String privateKeyB64, String redirectUrl,
-        String aspspName, String aspspCountry, String psuType) {
+        String appId, String privateKeyB64, String redirectUrl, String aspspName, String aspspCountry, String psuType) {
 
     /** Convenience constructor defaulting the ASPSP settings to BBVA/ES/personal. */
     public EnableBankingConfig(String appId, String privateKeyB64, String redirectUrl) {
@@ -43,9 +42,11 @@ public record EnableBankingConfig(
         validateRedirectUrl(redirectUrl);
         aspspName = aspspName == null || aspspName.isBlank() ? "BBVA" : aspspName.trim();
         aspspCountry = aspspCountry == null || aspspCountry.isBlank()
-                ? "ES" : aspspCountry.trim().toUpperCase(Locale.ROOT);
+                ? "ES"
+                : aspspCountry.trim().toUpperCase(Locale.ROOT);
         psuType = psuType == null || psuType.isBlank()
-                ? "personal" : psuType.trim().toLowerCase(Locale.ROOT);
+                ? "personal"
+                : psuType.trim().toLowerCase(Locale.ROOT);
     }
 
     /** Validates the redirect URL per the two modes described in the class Javadoc. */
@@ -58,13 +59,11 @@ public record EnableBankingConfig(
         }
         String scheme = uri.getScheme();
         if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
-            throw new Bank2SheetsException(
-                    "ENABLE_BANKING_REDIRECT_URL must use the http or https scheme: " + url);
+            throw new Bank2SheetsException("ENABLE_BANKING_REDIRECT_URL must use the http or https scheme: " + url);
         }
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
-            throw new Bank2SheetsException(
-                    "ENABLE_BANKING_REDIRECT_URL must have a non-blank host: " + url);
+            throw new Bank2SheetsException("ENABLE_BANKING_REDIRECT_URL must have a non-blank host: " + url);
         }
         if ("http".equalsIgnoreCase(scheme)) {
             if (!"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host)) {
@@ -79,8 +78,7 @@ public record EnableBankingConfig(
         }
         String path = uri.getPath();
         if (path == null || path.isBlank()) {
-            throw new Bank2SheetsException(
-                    "ENABLE_BANKING_REDIRECT_URL must have a non-empty path: " + url);
+            throw new Bank2SheetsException("ENABLE_BANKING_REDIRECT_URL must have a non-empty path: " + url);
         }
     }
 }

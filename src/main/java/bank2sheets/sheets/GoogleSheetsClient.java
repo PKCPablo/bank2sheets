@@ -1,18 +1,17 @@
 package bank2sheets.sheets;
 
 import bank2sheets.Bank2SheetsException;
-
 import bank2sheets.config.SheetsConfig;
 import bank2sheets.http.HttpExchange;
 import bank2sheets.http.HttpExchange.Response;
 import bank2sheets.http.JsonSupport;
 import bank2sheets.http.RealHttpExchange;
+import bank2sheets.http.Rs256Jwt;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
-import bank2sheets.http.Rs256Jwt;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -85,6 +84,7 @@ public final class GoogleSheetsClient {
     private static final String RANGE_SUFFIX = "!A1:D";
     /** Update range for {@link #prependRows}: the inserted rows start at row 2. */
     private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
+
     private static final String HEADER_RANGE_SUFFIX = "!A1:D1";
     private static final String RAW = "RAW";
     /** Visible rows: USER_ENTERED parses the ISO Fecha into a date cell; escaped text stays literal. */
@@ -99,11 +99,13 @@ public final class GoogleSheetsClient {
     private static final String HELPER_TITLE = "_sync";
     /** Header row of the helper tab; data starts at row 2. */
     private static final List<Object> HELPER_HEADER = List.<Object>of("Tab", "TransactionId");
+
     private static final String HELPER_READ_RANGE_SUFFIX = "!A:B";
     private static final String HELPER_APPEND_RANGE_SUFFIX = "!A2:B";
     /** Header row; order must match {@link SheetRow#values()} (columns A..D). */
     private static final List<Object> HEADER_VALUES =
             List.<Object>of("Fecha", "Movimientos", "Descripción", "Categoría");
+
     private static final Gson GSON = new Gson();
     /** Fields expression for the protection pass: sheet ids, titles, and existing protected ranges. */
     private static final String PROTECTION_FIELDS = "?fields=sheets(properties(sheetId,title),protectedRanges)";
@@ -113,8 +115,18 @@ public final class GoogleSheetsClient {
     private static final String PROTECTION_DESCRIPTION = "Mes cerrado: aviso antes de editar";
     /** Spanish month names for tab titles; index 0 = January. Locale-independent by design. */
     private static final List<String> SPANISH_MONTHS = List.of(
-            "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-            "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre");
+            "Enero",
+            "Febrero",
+            "Marzo",
+            "Abril",
+            "Mayo",
+            "Junio",
+            "Julio",
+            "Agosto",
+            "Septiembre",
+            "Octubre",
+            "Noviembre",
+            "Diciembre");
 
     private final SheetsConfig config;
     private final HttpExchange http;
@@ -200,7 +212,10 @@ public final class GoogleSheetsClient {
         String sheet = tabTitle(month);
         String token = prepareWrite(sheet);
         List<SheetRow> sorted = sortedByFecha(rows);
-        appendValues(token, quoted(sheet) + RANGE_SUFFIX, USER_ENTERED,
+        appendValues(
+                token,
+                quoted(sheet) + RANGE_SUFFIX,
+                USER_ENTERED,
                 toValuesJson(sorted.stream().map(SheetRow::values).toList()));
         appendLedger(token, sheet, sorted);
     }
@@ -234,7 +249,10 @@ public final class GoogleSheetsClient {
         int sheetId = sheetIdOf(sheet);
         List<SheetRow> sorted = sortedByFecha(rows);
         insertRows(token, sheetId, sorted.size());
-        updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED,
+        updateValues(
+                token,
+                quoted(sheet) + UPDATE_RANGE_SUFFIX,
+                USER_ENTERED,
                 toValuesJson(sorted.stream().map(SheetRow::values).toList()));
         appendLedger(token, sheet, sorted);
     }
@@ -282,7 +300,8 @@ public final class GoogleSheetsClient {
         repeatCell.add("range", range);
         repeatCell.add("cell", cell);
         repeatCell.addProperty("fields", "userEnteredFormat.numberFormat");
-        Response response = http.exchange("POST",
+        Response response = http.exchange(
+                "POST",
                 spreadsheetUrl() + ":batchUpdate",
                 jsonHeaders(token),
                 singleRequest("repeatCell", repeatCell).toString());
@@ -306,8 +325,7 @@ public final class GoogleSheetsClient {
         String sheetPrefix = quoted(sheet);
         JsonArray headerRow = readHeaderRow(token, sheetPrefix + HEADER_RANGE_SUFFIX);
         if (headerRow == null) {
-            appendValues(token, sheetPrefix + RANGE_SUFFIX, RAW,
-                    toValuesJson(List.of(HEADER_VALUES)));
+            appendValues(token, sheetPrefix + RANGE_SUFFIX, RAW, toValuesJson(List.of(HEADER_VALUES)));
         } else {
             if (headerRow.size() != HEADER_VALUES.size()) {
                 throw unexpectedHeader(sheet);
@@ -334,7 +352,10 @@ public final class GoogleSheetsClient {
      * updated.
      */
     private void appendLedger(String token, String sheet, List<SheetRow> sorted) {
-        appendValues(token, quoted(HELPER_TITLE) + HELPER_APPEND_RANGE_SUFFIX, RAW,
+        appendValues(
+                token,
+                quoted(HELPER_TITLE) + HELPER_APPEND_RANGE_SUFFIX,
+                RAW,
                 toValuesJson(sorted.stream()
                         .map(row -> List.<Object>of(sheet, row.transactionId()))
                         .toList()));
@@ -357,7 +378,8 @@ public final class GoogleSheetsClient {
         JsonObject insertDimension = new JsonObject();
         insertDimension.add("range", range);
         insertDimension.addProperty("inheritFromBefore", false);
-        Response response = http.exchange("POST",
+        Response response = http.exchange(
+                "POST",
                 spreadsheetUrl() + ":batchUpdate",
                 jsonHeaders(token),
                 singleRequest("insertDimension", insertDimension).toString());
@@ -366,8 +388,8 @@ public final class GoogleSheetsClient {
 
     /** Writes values into an A1 range with the given {@code valueInputOption}. */
     private void updateValues(String token, String range, String valueInputOption, String body) {
-        Response response = http.exchange("PUT", valuesUrl(range) + "?valueInputOption=" + valueInputOption,
-                jsonHeaders(token), body);
+        Response response = http.exchange(
+                "PUT", valuesUrl(range) + "?valueInputOption=" + valueInputOption, jsonHeaders(token), body);
         requireOk(response, "update values");
     }
 
@@ -379,8 +401,8 @@ public final class GoogleSheetsClient {
         ensureSheetTitles();
         Integer sheetId = sheetIds.get(title);
         if (sheetId == null) {
-            throw new Bank2SheetsException("Google Sheets tab '" + title
-                    + "' has no sheet id in the metadata/create reply");
+            throw new Bank2SheetsException(
+                    "Google Sheets tab '" + title + "' has no sheet id in the metadata/create reply");
         }
         return sheetId;
     }
@@ -404,9 +426,11 @@ public final class GoogleSheetsClient {
         if (sheetTitles != null) {
             return;
         }
-        Response response = http.exchange("GET",
+        Response response = http.exchange(
+                "GET",
                 spreadsheetUrl() + SHEET_METADATA_FIELDS,
-                Map.of("Authorization", "Bearer " + accessToken()), null);
+                Map.of("Authorization", "Bearer " + accessToken()),
+                null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
         Set<String> loaded = new HashSet<>();
@@ -420,7 +444,9 @@ public final class GoogleSheetsClient {
                 String title = properties.get("title").getAsString();
                 if (count == 0) {
                     firstSheetTitle = title;
-                    firstSheetId = properties.has("sheetId") ? properties.get("sheetId").getAsInt() : -1;
+                    firstSheetId = properties.has("sheetId")
+                            ? properties.get("sheetId").getAsInt()
+                            : -1;
                 }
                 if (properties.has("sheetId")) {
                     sheetIds.put(title, properties.get("sheetId").getAsInt());
@@ -435,9 +461,7 @@ public final class GoogleSheetsClient {
 
     /** Whether the first sheet is a dedicated template: not a month tab and not the {@code _sync} ledger. */
     private boolean isTemplateSheet() {
-        return firstSheetId >= 0
-                && parseTabTitle(firstSheetTitle) == null
-                && !HELPER_TITLE.equals(firstSheetTitle);
+        return firstSheetId >= 0 && parseTabTitle(firstSheetTitle) == null && !HELPER_TITLE.equals(firstSheetTitle);
     }
 
     /**
@@ -469,10 +493,8 @@ public final class GoogleSheetsClient {
             body = singleRequest("duplicateSheet", duplicateSheet);
             action = "duplicate sheet";
         }
-        Response response = http.exchange("POST",
-                spreadsheetUrl() + ":batchUpdate",
-                jsonHeaders(accessToken()),
-                body.toString());
+        Response response =
+                http.exchange("POST", spreadsheetUrl() + ":batchUpdate", jsonHeaders(accessToken()), body.toString());
         requireOk(response, action);
         recordCreatedSheetId(title, action, response.body());
         sheetTitles.add(title);
@@ -531,9 +553,8 @@ public final class GoogleSheetsClient {
      */
     public int protectCompletedMonths(YearMonth currentMonth) {
         String token = accessToken();
-        Response response = http.exchange("GET",
-                spreadsheetUrl() + PROTECTION_FIELDS,
-                Map.of("Authorization", "Bearer " + token), null);
+        Response response = http.exchange(
+                "GET", spreadsheetUrl() + PROTECTION_FIELDS, Map.of("Authorization", "Bearer " + token), null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
         JsonArray requests = new JsonArray();
@@ -568,10 +589,7 @@ public final class GoogleSheetsClient {
         }
         JsonObject body = new JsonObject();
         body.add("requests", requests);
-        Response update = http.exchange("POST",
-                spreadsheetUrl() + ":batchUpdate",
-                jsonHeaders(token),
-                body.toString());
+        Response update = http.exchange("POST", spreadsheetUrl() + ":batchUpdate", jsonHeaders(token), body.toString());
         requireOk(update, "protect month");
         return requests.size();
     }
@@ -601,8 +619,7 @@ public final class GoogleSheetsClient {
         ensureSheetTitles();
         if (!sheetTitles.contains(HELPER_TITLE)) {
             createSheet(HELPER_TITLE, true);
-            appendValues(accessToken(), quoted(HELPER_TITLE) + "!A1:B", RAW,
-                    toValuesJson(List.of(HELPER_HEADER)));
+            appendValues(accessToken(), quoted(HELPER_TITLE) + "!A1:B", RAW, toValuesJson(List.of(HELPER_HEADER)));
         }
     }
 
@@ -666,8 +683,8 @@ public final class GoogleSheetsClient {
         String email = JsonSupport.stringOrEmpty(serviceAccount, "client_email");
         String privateKey = JsonSupport.stringOrEmpty(serviceAccount, "private_key");
         if (email.isBlank() || privateKey.isBlank()) {
-            throw new Bank2SheetsException("GOOGLE_SERVICE_ACCOUNT_B64 is not a service account JSON "
-                    + "(missing client_email/private_key)");
+            throw new Bank2SheetsException(
+                    "GOOGLE_SERVICE_ACCOUNT_B64 is not a service account JSON " + "(missing client_email/private_key)");
         }
         String tokenUri = JsonSupport.stringOrEmpty(serviceAccount, "token_uri");
         if (tokenUri.isBlank()) {
@@ -689,11 +706,11 @@ public final class GoogleSheetsClient {
         String form = "grant_type="
                 + URLEncoder.encode("urn:ietf:params:oauth:grant-type:jwt-bearer", StandardCharsets.UTF_8)
                 + "&assertion=" + URLEncoder.encode(assertion, StandardCharsets.UTF_8);
-        Response response = http.exchange("POST", tokenUri,
-                Map.of("Content-Type", "application/x-www-form-urlencoded"), form);
+        Response response =
+                http.exchange("POST", tokenUri, Map.of("Content-Type", "application/x-www-form-urlencoded"), form);
         if (!response.ok()) {
-            throw new Bank2SheetsException("Google token request failed (HTTP " + response.status() + "): "
-                    + response.body());
+            throw new Bank2SheetsException(
+                    "Google token request failed (HTTP " + response.status() + "): " + response.body());
         }
         JsonObject result = JsonSupport.parseObject(response.body());
         String token = JsonSupport.stringOrEmpty(result, "access_token");
@@ -721,21 +738,23 @@ public final class GoogleSheetsClient {
     /** Throws a descriptive {@link Bank2SheetsException} when a Sheets API call did not return 2xx. */
     private static void requireOk(Response response, String action) {
         if (!response.ok()) {
-            throw new Bank2SheetsException("Google Sheets " + action + " failed (HTTP " + response.status()
-                    + "): " + response.body());
+            throw new Bank2SheetsException(
+                    "Google Sheets " + action + " failed (HTTP " + response.status() + "): " + response.body());
         }
     }
 
     private JsonObject readValues(String range, String token) {
-        Response response = http.exchange("GET", valuesUrl(range),
-                Map.of("Authorization", "Bearer " + token), null);
+        Response response = http.exchange("GET", valuesUrl(range), Map.of("Authorization", "Bearer " + token), null);
         requireOk(response, "read");
         return JsonSupport.parseObject(response.body());
     }
 
     private void appendValues(String token, String range, String valueInputOption, String body) {
-        Response response = http.exchange("POST", appendUrl(range, valueInputOption),
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"), body);
+        Response response = http.exchange(
+                "POST",
+                appendUrl(range, valueInputOption),
+                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
+                body);
         requireOk(response, "append");
     }
 

@@ -20,21 +20,23 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
   ```powershell
   .\scripts\mvn.ps1 test
   .\scripts\mvn.ps1 package
+  .\scripts\mvn.ps1 verify
   ```
 
-  The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
+  `verify` is the full deterministic quality gate: Maven Enforcer, the JUnit/JaCoCo suite, Spotless, SpotBugs, and the fat JAR. The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
 - Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync`; it loads `.env` from the repo root without printing values and resolves a JDK 25+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
 
 ## Testing
 
 - Full suite: `.\scripts\mvn.ps1 test` — runs the JUnit 6 suite, writes the JaCoCo report at `target/site/jacoco/index.html`, and enforces an 80% line-coverage gate that fails the build below 80%.
+- Full quality gate: `.\scripts\mvn.ps1 verify` — runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless, SpotBugs, and packaging (fat JAR) in one deterministic build.
 - Single test: `.\scripts\mvn.ps1 test '-Dtest=EnableBankingClientTest'` or `'-Dtest=EnableBankingClientTest#methodName'` (Maven Surefire).
-- No lint or typecheck command is configured; `.editorconfig` is the only style enforcement.
+- Formatting: `.\scripts\mvn.ps1 spotless:apply` applies the Palantir formatting locally; `spotless:check` runs as part of `verify`.
 
 ## Code style
 
 - Follow `.editorconfig`: UTF-8, LF, final newline, no trailing whitespace; 4-space indent for Java/PowerShell, 2 for XML.
-- No formatter or linter plugin (no Spotless/Checkstyle). Match neighboring code and keep Javadoc on non-obvious contracts.
+- Java formatting is enforced by Spotless (Palantir Java Format); run `.\scripts\mvn.ps1 spotless:apply` before committing. Match neighboring code and keep Javadoc on non-obvious contracts.
 - Runtime dependency: Gson 2.15.0 only; tests use JUnit 6. Prefer JDK stdlib HTTP/JWT helpers over new libraries.
 
 ## Git workflow

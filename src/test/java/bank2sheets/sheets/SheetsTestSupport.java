@@ -17,8 +17,7 @@ public final class SheetsTestSupport {
 
     public static final String GOOGLE_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 
-    private SheetsTestSupport() {
-    }
+    private SheetsTestSupport() {}
 
     /** SheetsConfig backed by the throwaway service account and spreadsheet id "sheet-1". */
     public static SheetsConfig config() {
@@ -44,7 +43,8 @@ public final class SheetsTestSupport {
 
     /** Stubs the OAuth token endpoint that {@link GoogleSheetsClient#accessToken()} calls. */
     public static void stubToken(FakeHttp http) {
-        http.stub("https://oauth2.googleapis.com/token",
+        http.stub(
+                "https://oauth2.googleapis.com/token",
                 "{\"access_token\":\"tok-123\",\"token_type\":\"Bearer\",\"expires_in\":3599}");
     }
 
@@ -66,8 +66,11 @@ public final class SheetsTestSupport {
             if (i > 0) {
                 json.append(',');
             }
-            json.append("{\"properties\":{\"sheetId\":").append(i)
-                    .append(",\"title\":\"").append(titles[i]).append("\"}}");
+            json.append("{\"properties\":{\"sheetId\":")
+                    .append(i)
+                    .append(",\"title\":\"")
+                    .append(titles[i])
+                    .append("\"}}");
         }
         json.append("]}");
         http.stub(SHEET_METADATA_PATH, json.toString());
@@ -97,7 +100,8 @@ public final class SheetsTestSupport {
         stubLedgerRead(http, "{}");
         String encoded = title.replace(" ", "%20");
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
-        http.stub("/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
+        http.stub(
+                "/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
     }
