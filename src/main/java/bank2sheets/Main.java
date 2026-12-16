@@ -280,11 +280,10 @@ public final class Main {
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
             Set<String> seen = new HashSet<>();
-            int fetched = 0;
             List<Transaction> accountTransactions = source.fetchTransactions(account.providerAccountId());
+            int fetched = accountTransactions.size();
             // The provider lists newest first; reverse so same-date rows read chronologically.
             for (Transaction transaction : accountTransactions.reversed()) {
-                fetched++;
                 if (!seen.add(transaction.id())) {
                     continue;
                 }

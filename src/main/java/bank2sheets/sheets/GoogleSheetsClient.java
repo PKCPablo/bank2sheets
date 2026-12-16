@@ -142,8 +142,6 @@ public final class GoogleSheetsClient {
     private int firstSheetId = -1;
     /** Title of the first sheet; null until the first metadata read. */
     private String firstSheetTitle;
-    /** Current number of sheets; used as the explicit end-insertion index for new tabs. */
-    private int sheetCount;
     /** Appended transaction ids per tab title; null until the first ledger read. */
     private Map<String, Set<String>> ledger;
 
@@ -472,7 +470,6 @@ public final class GoogleSheetsClient {
             }
         }
         sheetTitles = loaded;
-        sheetCount = count;
     }
 
     /** Whether the first sheet is a dedicated template: not a month tab and not the {@code _sync} ledger. */
@@ -504,7 +501,7 @@ public final class GoogleSheetsClient {
         } else {
             JsonObject duplicateSheet = new JsonObject();
             duplicateSheet.addProperty("sourceSheetId", firstSheetId);
-            duplicateSheet.addProperty("insertSheetIndex", sheetCount);
+            duplicateSheet.addProperty("insertSheetIndex", sheetTitles.size());
             duplicateSheet.addProperty("newSheetName", title);
             body = singleRequest("duplicateSheet", duplicateSheet);
             action = "duplicate sheet";
@@ -514,7 +511,6 @@ public final class GoogleSheetsClient {
         requireOk(response, action);
         recordCreatedSheetId(title, action, response.body());
         sheetTitles.add(title);
-        sheetCount++;
     }
 
     /**
@@ -780,11 +776,7 @@ public final class GoogleSheetsClient {
     }
 
     private void appendValues(String token, String range, String valueInputOption, String body) {
-        Response response = http.exchange(
-                "POST",
-                appendUrl(range, valueInputOption),
-                Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json"),
-                body);
+        Response response = http.exchange("POST", appendUrl(range, valueInputOption), jsonHeaders(token), body);
         requireOk(response, "append");
     }
 
