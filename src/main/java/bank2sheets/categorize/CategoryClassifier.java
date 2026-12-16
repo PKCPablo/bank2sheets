@@ -6,10 +6,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -25,8 +23,6 @@ import java.util.regex.Pattern;
 public final class CategoryClassifier {
 
     public static final String FALLBACK_CATEGORY = "Puntual";
-
-    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
 
     private final List<Rule> rules;
 
@@ -91,7 +87,7 @@ public final class CategoryClassifier {
         }
         List<String> keywords = new ArrayList<>();
         for (String keyword : keywordsField.split("\\|")) {
-            String normalized = normalize(keyword);
+            String normalized = TextNormalizer.normalize(keyword);
             if (!normalized.isEmpty()) {
                 keywords.add(normalized);
             }
@@ -112,7 +108,7 @@ public final class CategoryClassifier {
 
     /** Returns the first matching category in file order, or {@link #FALLBACK_CATEGORY}. */
     public String categorize(Transaction transaction) {
-        String description = normalize(transaction.description() == null ? "" : transaction.description());
+        String description = TextNormalizer.normalize(transaction.description());
         BigDecimal amount = transaction.amount() == null ? BigDecimal.ZERO : transaction.amount();
         for (Rule rule : rules) {
             if (!rule.matchesSign(amount)) {
@@ -125,12 +121,6 @@ public final class CategoryClassifier {
             }
         }
         return FALLBACK_CATEGORY;
-    }
-
-    private static String normalize(String text) {
-        String stripped = Normalizer.normalize(text, Normalizer.Form.NFD);
-        stripped = DIACRITICS.matcher(stripped).replaceAll("");
-        return stripped.toLowerCase(Locale.ROOT).trim();
     }
 
     private record Rule(String category, char sign, List<Pattern> keywords) {

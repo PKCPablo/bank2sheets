@@ -1,6 +1,7 @@
 package bank2sheets;
 
 import bank2sheets.categorize.CategoryClassifier;
+import bank2sheets.categorize.ConceptAliases;
 import bank2sheets.config.AccountConfig;
 import bank2sheets.config.AppConfig;
 import bank2sheets.config.RuntimeState;
@@ -38,6 +39,8 @@ public final class Main {
 
     private static final String STATE_FILE = "bank2sheets-state.properties";
 
+    private static final String PAYROLL_DESCRIPTION = "NÓMINA";
+
     private static final String USAGE = """
             Usage: bank2sheets <command>
 
@@ -67,6 +70,8 @@ public final class Main {
     private final Supplier<YearMonth> currentMonth;
     /** Deterministic transaction classifier; rules ship inside the JAR. */
     private final CategoryClassifier classifier = CategoryClassifier.fromResource("/categories.tsv");
+    /** Deterministic display-concept aliases; rules ship inside the JAR. */
+    private final ConceptAliases concepts = ConceptAliases.fromResource("/concepts.tsv");
 
     /**
      * @param sources factory for the provider client (tests inject a fake HTTP backend)
@@ -195,8 +200,9 @@ public final class Main {
             String name = displayName(account, source);
             System.out.println("Account " + account.providerAccountId() + " (" + name + "): " + transactions.size()
                     + " transaction(s)");
+            String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
             for (Transaction transaction : transactions) {
-                System.out.println(toJson(transaction));
+                System.out.println(toJson(transaction, displayDescription(transaction, payrollConcept)));
             }
             return 0;
         } catch (Bank2SheetsException | IllegalStateException e) {
@@ -282,13 +288,14 @@ public final class Main {
                     continue;
                 }
                 String categoria = classifier.categorize(transaction);
+                boolean payroll = isPayroll(transaction, payrollConcept);
                 SheetRow row = new SheetRow(
                         transaction.madeOn(),
                         transaction.amount(),
-                        transaction.description(),
+                        payroll ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description()),
                         transaction.id(),
                         categoria);
-                if (isPayroll(transaction, payrollConcept)) {
+                if (payroll) {
                     payrollByMonth
                             .computeIfAbsent(
                                     YearMonth.from(transaction.madeOn()).plusMonths(1), m -> new ArrayList<>())
@@ -373,10 +380,15 @@ public final class Main {
         return name.isBlank() ? account.providerAccountId() : name;
     }
 
-    private static String toJson(Transaction transaction) {
+    /** Display description: payroll matches become NÓMINA; otherwise apply concept aliases. */
+    private String displayDescription(Transaction transaction, String payrollConcept) {
+        return isPayroll(transaction, payrollConcept) ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description());
+    }
+
+    private static String toJson(Transaction transaction, String description) {
         JsonObject json = new JsonObject();
         json.addProperty("id", transaction.id());
-        json.addProperty("description", transaction.description());
+        json.addProperty("description", description);
         json.addProperty("amount", transaction.amount());
         json.addProperty("currency", transaction.currency());
         json.addProperty("madeOn", transaction.madeOn().toString());

@@ -174,6 +174,32 @@ class MainCommandsTest {
     }
 
     @Test
+    void enableBankingFetchUsesConceptAliasesAndPayrollLabel() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "buy-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "30.10", "currency": "EUR"},
+                   "remittance_information": ["MERCADONA AVDA. BENIDORM SAN JUAN DE AES"],
+                   "booking_date": "2026-09-02"},
+                  {"entry_reference": "pay-1", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "1599.80", "currency": "EUR"},
+                   "remittance_information": ["ACME S.L. NOMINA"],
+                   "booking_date": "2026-08-27"}
+                ]}
+                """);
+        Path stateFile = sessionState();
+
+        Result result = runEnableBanking(http, stateFile, enableBankingConfig("", "ACME S.L."), "fetch");
+
+        assertEquals(0, result.exitCode());
+        assertTrue(result.stdout().contains("\"description\":\"MERCADONA\""));
+        assertTrue(result.stdout().contains("\"description\":\"NÓMINA\""));
+    }
+
+    @Test
     void enableBankingSyncAppendsThenIsIdempotent() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");
@@ -617,7 +643,7 @@ class MainCommandsTest {
                 .getAsJsonArray();
         assertEquals("2026-08-27", payrollRow.get(0).getAsString());
         assertEquals(1599.80, payrollRow.get(1).getAsDouble());
-        assertEquals("'ACME S.L. NOMINA", payrollRow.get(2).getAsString());
+        assertEquals("'NÓMINA", payrollRow.get(2).getAsString());
         FakeHttp.Request append = sheets.requests.stream()
                 .filter(r -> "POST".equals(r.method())
                         && r.url().endsWith("'Septiembre%202026'!A1:D:append?valueInputOption=USER_ENTERED"))

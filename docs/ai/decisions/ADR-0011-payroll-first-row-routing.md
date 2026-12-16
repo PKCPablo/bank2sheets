@@ -77,3 +77,7 @@ Month tabs are now ensured in ascending `YearMonth` order for the union of payro
 ## Amendment (2026-12-16): direct row-2 write when row 2 is empty
 
 `prependRows` now probes `!A2:D2`: when the first data row is missing or entirely blank, the sorted payroll rows are written directly at `A2:D` with `values.update` (`USER_ENTERED`) and no `insertDimension` (so existing row-2 template formatting/formulas are preserved). Only when row 2 already has data does it insert `rows.size()` rows at index 1 (`insertDimension` with `inheritFromBefore=false`, shifting existing rows down, never rewriting them) before updating `A2:D`. The header guard (`A1:D1`), Fecha format-before-write, and ledger-after-visible-write order are unchanged; the `A2:D2` read is the only new existing-row read.
+
+## Amendment (2026-12-16): payroll display description
+
+A transaction matching `BANK2SHEETS_PAYROLL_CONCEPT` (positive credit) now displays `NÓMINA` in the `Descripción` column and `fetch` JSON. Payroll detection still matches the provider-normalized description, `classifier.categorize` still uses that provider description, and dedupe ids still hash the raw provider description; the real employer name is never committed to the repository.
