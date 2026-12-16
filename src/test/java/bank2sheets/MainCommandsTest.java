@@ -878,6 +878,121 @@ class MainCommandsTest {
     }
 
     @Test
+    void enableBankingSyncCreatesMonthTabsInChronologicalOrderWithPayrollRouting() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        // Normal Agosto debit plus the payroll credit; the payroll routes to Septiembre,
+        // so the payroll month is written first but must not be created first.
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "buy-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "30.10", "currency": "EUR"},
+                   "remittance_information": ["Compra"],
+                   "booking_date": "2026-08-05"},
+                  {"entry_reference": "pay-1", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "1599.80", "currency": "EUR"},
+                   "remittance_information": ["ACME S.L. NOMINA"],
+                   "booking_date": "2026-08-27"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Hoja 1");
+        stubMonthSheet(sheets, "Agosto 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        sheets.stub(
+                "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
+                "{\"spreadsheetId\":\"sheet-1\"}");
+        // The two duplicateSheet creations consume the sequence; later batchUpdates
+        // (addSheet _sync, repeatCell, insertDimension) fall back to the plain stub.
+        sheets.stubSequence(
+                "/sheet-1:batchUpdate",
+                new Response(200, "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":41}}}]}"),
+                new Response(200, "{\"replies\":[{\"duplicateSheet\":{\"properties\":{\"sheetId\":42}}}]}"));
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 2 new row(s)"));
+        List<FakeHttp.Request> creations = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("/sheet-1:batchUpdate")
+                        && r.body().contains("\"duplicateSheet\""))
+                .toList();
+        List<String> createdTitles = creations.stream()
+                .map(r -> JsonParser.parseString(r.body())
+                        .getAsJsonObject()
+                        .getAsJsonArray("requests")
+                        .get(0)
+                        .getAsJsonObject()
+                        .getAsJsonObject("duplicateSheet")
+                        .get("newSheetName")
+                        .getAsString())
+                .toList();
+        // Tabs are created in ascending YearMonth order, not in write order.
+        assertTrue(createdTitles.equals(List.of("Agosto 2026", "Septiembre 2026")), createdTitles.toString());
+        List<Integer> createdIndexes = creations.stream()
+                .map(r -> JsonParser.parseString(r.body())
+                        .getAsJsonObject()
+                        .getAsJsonArray("requests")
+                        .get(0)
+                        .getAsJsonObject()
+                        .getAsJsonObject("duplicateSheet")
+                        .get("insertSheetIndex")
+                        .getAsInt())
+                .toList();
+        assertTrue(createdIndexes.equals(List.of(1, 2)), createdIndexes.toString());
+        // _sync is created after the chronologically ordered month tabs.
+        int lastDuplicate = -1;
+        int syncCreate = -1;
+        for (int i = 0; i < sheets.requests.size(); i++) {
+            FakeHttp.Request r = sheets.requests.get(i);
+            if (!"POST".equals(r.method()) || !r.url().endsWith("/sheet-1:batchUpdate")) {
+                continue;
+            }
+            if (r.body().contains("\"duplicateSheet\"")) {
+                lastDuplicate = i;
+            }
+            if (r.body().contains("\"addSheet\"") && r.body().contains("\"_sync\"")) {
+                syncCreate = i;
+            }
+        }
+        assertTrue(syncCreate > lastDuplicate);
+        // Payroll (Septiembre, sheetId 42) is still written before the normal Agosto append.
+        FakeHttp.Request insert = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("/sheet-1:batchUpdate")
+                        && r.body().contains("insertDimension"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                42,
+                JsonParser.parseString(insert.body())
+                        .getAsJsonObject()
+                        .getAsJsonArray("requests")
+                        .get(0)
+                        .getAsJsonObject()
+                        .getAsJsonObject("insertDimension")
+                        .getAsJsonObject("range")
+                        .get("sheetId")
+                        .getAsInt());
+        FakeHttp.Request put = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method())
+                        && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"))
+                .findFirst()
+                .orElseThrow();
+        FakeHttp.Request append = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method())
+                        && r.url().endsWith("'Agosto%202026'!A1:D:append?valueInputOption=USER_ENTERED"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(sheets.requests.indexOf(put) < sheets.requests.indexOf(append));
+    }
+
+    @Test
     void enableBankingSyncProtectsClosedMonthsAfterAppend() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");

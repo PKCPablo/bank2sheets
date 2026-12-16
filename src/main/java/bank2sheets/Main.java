@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -296,6 +297,15 @@ public final class Main {
                     byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()), m -> new ArrayList<>())
                             .add(row);
                 }
+            }
+            // Pre-create all needed month tabs in ascending YearMonth order so
+            // new tabs appear chronologically regardless of payroll routing
+            // (payroll months are written first but must not be created first).
+            Set<YearMonth> monthsToEnsure = new TreeSet<>();
+            monthsToEnsure.addAll(payrollByMonth.keySet());
+            monthsToEnsure.addAll(byMonth.keySet());
+            for (YearMonth month : monthsToEnsure) {
+                sheetsClient.ensureMonthTab(month);
             }
             int appended = appendNew(sheetsClient, payrollByMonth, true) + appendNew(sheetsClient, byMonth, false);
             int protectedMonths = sheetsClient.protectCompletedMonths(currentMonth.get());

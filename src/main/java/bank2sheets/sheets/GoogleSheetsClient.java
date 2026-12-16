@@ -171,6 +171,16 @@ public final class GoogleSheetsClient {
     }
 
     /**
+     * Ensures the month tab for {@code month} exists (creating it at the end of
+     * the spreadsheet when missing), without touching existing tab order.
+     * Callers that need several tabs created in chronological order should call
+     * this for each month in ascending {@code YearMonth} order before any write.
+     */
+    public void ensureMonthTab(YearMonth month) {
+        ensureSheet(tabTitle(month));
+    }
+
+    /**
      * Returns the transaction ids already recorded for the month tab in the
      * hidden {@code _sync} ledger, as a mutable copy the caller can extend
      * with in-run ids.
