@@ -2,10 +2,7 @@ package bank2sheets.categorize;
 
 import bank2sheets.Bank2SheetsException;
 import bank2sheets.model.Transaction;
-import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -35,22 +32,7 @@ public final class CategoryClassifier {
      * a fail-fast configuration error.
      */
     public static CategoryClassifier fromResource(String path) {
-        if (path == null || path.isBlank()) {
-            throw new Bank2SheetsException("Category rules resource path is blank");
-        }
-        InputStream stream = CategoryClassifier.class.getResourceAsStream(path);
-        if (stream == null) {
-            throw new Bank2SheetsException("Category rules resource not found: " + path);
-        }
-        List<String> lines;
-        try (stream) {
-            lines = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
-                    .lines()
-                    .toList();
-        } catch (IOException e) {
-            throw new Bank2SheetsException("Cannot read category rules resource: " + path, e);
-        }
-        return fromLines(lines);
+        return fromLines(KeywordRules.resourceLines(path, "Category rules"));
     }
 
     /** Parses raw rule lines; malformed lines fail fast with the 1-based line number. */
@@ -85,25 +67,8 @@ public final class CategoryClassifier {
             throw new Bank2SheetsException(
                     "Malformed category rule at line " + lineNumber + ": unknown sign '" + sign + "'");
         }
-        List<String> keywords = new ArrayList<>();
-        for (String keyword : keywordsField.split("\\|")) {
-            String normalized = TextNormalizer.normalize(keyword);
-            if (!normalized.isEmpty()) {
-                keywords.add(normalized);
-            }
-        }
-        if (keywords.isEmpty()) {
-            throw new Bank2SheetsException("Malformed category rule at line " + lineNumber + ": missing keywords");
-        }
-        return new Rule(category, sign.charAt(0), compile(keywords));
-    }
-
-    private static List<Pattern> compile(List<String> keywords) {
-        List<Pattern> patterns = new ArrayList<>(keywords.size());
-        for (String keyword : keywords) {
-            patterns.add(Pattern.compile("(?<![a-z0-9])" + Pattern.quote(keyword) + "(?![a-z0-9])"));
-        }
-        return patterns;
+        return new Rule(
+                category, sign.charAt(0), KeywordRules.compileKeywords(keywordsField, "category rule", lineNumber));
     }
 
     /** Returns the first matching category in file order, or {@link #FALLBACK_CATEGORY}. */
@@ -111,13 +76,8 @@ public final class CategoryClassifier {
         String description = TextNormalizer.normalize(transaction.description());
         BigDecimal amount = transaction.amount() == null ? BigDecimal.ZERO : transaction.amount();
         for (Rule rule : rules) {
-            if (!rule.matchesSign(amount)) {
-                continue;
-            }
-            for (Pattern keyword : rule.keywords()) {
-                if (keyword.matcher(description).find()) {
-                    return rule.category();
-                }
+            if (rule.matchesSign(amount) && KeywordRules.anyMatch(rule.keywords(), description)) {
+                return rule.category();
             }
         }
         return FALLBACK_CATEGORY;

@@ -266,13 +266,10 @@ public final class GoogleSheetsClient {
         String token = prepareWrite(sheet);
         List<SheetRow> sorted = sortedByFecha(rows);
         String valuesJson = toValuesJson(sorted.stream().map(SheetRow::values).toList());
-        if (firstDataRowIsEmpty(token, sheet)) {
-            updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED, valuesJson);
-        } else {
-            int sheetId = sheetIdOf(sheet);
-            insertRows(token, sheetId, sorted.size());
-            updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED, valuesJson);
+        if (!firstDataRowIsEmpty(token, sheet)) {
+            insertRows(token, sheetIdOf(sheet), sorted.size());
         }
+        updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED, valuesJson);
         appendLedger(token, sheet, sorted);
     }
 

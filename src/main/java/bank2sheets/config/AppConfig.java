@@ -49,8 +49,6 @@ public record AppConfig(
                 "");
     }
 
-    public AppConfig {}
-
     public static AppConfig fromEnv() {
         return fromEnv(System.getenv());
     }

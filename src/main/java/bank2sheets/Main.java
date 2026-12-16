@@ -200,9 +200,10 @@ public final class Main {
             String name = displayName(account, source);
             System.out.println("Account " + account.providerAccountId() + " (" + name + "): " + transactions.size()
                     + " transaction(s)");
-            String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
+            String payrollConcept = normalizedPayrollConcept(resolved);
             for (Transaction transaction : transactions) {
-                System.out.println(toJson(transaction, displayDescription(transaction, payrollConcept)));
+                System.out.println(
+                        toJson(transaction, displayDescription(transaction, isPayroll(transaction, payrollConcept))));
             }
             return 0;
         } catch (Bank2SheetsException | IllegalStateException e) {
@@ -275,7 +276,7 @@ public final class Main {
             GoogleSheetsClient sheetsClient = sheets.get();
             TransactionSource source = sources.apply(resolved);
             AccountConfig account = resolved.account();
-            String payrollConcept = resolved.payrollConcept().strip().toLowerCase(Locale.ROOT);
+            String payrollConcept = normalizedPayrollConcept(resolved);
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
             Set<String> seen = new HashSet<>();
@@ -292,7 +293,7 @@ public final class Main {
                 SheetRow row = new SheetRow(
                         transaction.madeOn(),
                         transaction.amount(),
-                        payroll ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description()),
+                        displayDescription(transaction, payroll),
                         transaction.id(),
                         categoria);
                 if (payroll) {
@@ -381,8 +382,12 @@ public final class Main {
     }
 
     /** Display description: payroll matches become NÓMINA; otherwise apply concept aliases. */
-    private String displayDescription(Transaction transaction, String payrollConcept) {
-        return isPayroll(transaction, payrollConcept) ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description());
+    private String displayDescription(Transaction transaction, boolean payroll) {
+        return payroll ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description());
+    }
+
+    private static String normalizedPayrollConcept(AppConfig config) {
+        return config.payrollConcept().strip().toLowerCase(Locale.ROOT);
     }
 
     private static String toJson(Transaction transaction, String description) {

@@ -1,9 +1,6 @@
 package bank2sheets.categorize;
 
 import bank2sheets.Bank2SheetsException;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -35,22 +32,7 @@ public final class ConceptAliases {
      * is a fail-fast configuration error.
      */
     public static ConceptAliases fromResource(String path) {
-        if (path == null || path.isBlank()) {
-            throw new Bank2SheetsException("Concept aliases resource path is blank");
-        }
-        InputStream stream = ConceptAliases.class.getResourceAsStream(path);
-        if (stream == null) {
-            throw new Bank2SheetsException("Concept aliases resource not found: " + path);
-        }
-        List<String> lines;
-        try (stream) {
-            lines = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
-                    .lines()
-                    .toList();
-        } catch (IOException e) {
-            throw new Bank2SheetsException("Cannot read concept aliases resource: " + path, e);
-        }
-        return fromLines(lines);
+        return fromLines(KeywordRules.resourceLines(path, "Concept aliases"));
     }
 
     /** Parses raw alias lines; malformed lines fail fast with the 1-based line number. */
@@ -77,17 +59,7 @@ public final class ConceptAliases {
         if (label.isEmpty()) {
             throw new Bank2SheetsException("Malformed concept alias at line " + lineNumber + ": blank label");
         }
-        List<Pattern> keywords = new ArrayList<>();
-        for (String keyword : keywordsField.split("\\|")) {
-            String normalized = TextNormalizer.normalize(keyword);
-            if (!normalized.isEmpty()) {
-                keywords.add(Pattern.compile("(?<![a-z0-9])" + Pattern.quote(normalized) + "(?![a-z0-9])"));
-            }
-        }
-        if (keywords.isEmpty()) {
-            throw new Bank2SheetsException("Malformed concept alias at line " + lineNumber + ": missing keywords");
-        }
-        return new Rule(label, keywords);
+        return new Rule(label, KeywordRules.compileKeywords(keywordsField, "concept alias", lineNumber));
     }
 
     /**
@@ -109,10 +81,8 @@ public final class ConceptAliases {
         }
         String normalized = TextNormalizer.normalize(candidate);
         for (Rule rule : rules) {
-            for (Pattern keyword : rule.keywords()) {
-                if (keyword.matcher(normalized).find()) {
-                    return rule.label();
-                }
+            if (KeywordRules.anyMatch(rule.keywords(), normalized)) {
+                return rule.label();
             }
         }
         return candidate;
