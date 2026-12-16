@@ -73,3 +73,7 @@ The payroll prepend reuses the same header guard as `appendRows`: it probes `!A1
 ## Implementation note (2026-12-16)
 
 Month tabs are now ensured in ascending `YearMonth` order for the union of payroll-target and normal months before any write (`GoogleSheetsClient.ensureMonthTab` called from `Main.sync`), so payroll months no longer create their tabs ahead of earlier normal-only months; newly created tabs appear chronologically. Payroll still writes before normal rows within a tab (row-2 prepend), and existing tab order is never changed.
+
+## Amendment (2026-12-16): direct row-2 write when row 2 is empty
+
+`prependRows` now probes `!A2:D2`: when the first data row is missing or entirely blank, the sorted payroll rows are written directly at `A2:D` with `values.update` (`USER_ENTERED`) and no `insertDimension` (so existing row-2 template formatting/formulas are preserved). Only when row 2 already has data does it insert `rows.size()` rows at index 1 (`insertDimension` with `inheritFromBefore=false`, shifting existing rows down, never rewriting them) before updating `A2:D`. The header guard (`A1:D1`), Fecha format-before-write, and ledger-after-visible-write order are unchanged; the `A2:D2` read is the only new existing-row read.

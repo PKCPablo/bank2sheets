@@ -82,8 +82,11 @@ public final class GoogleSheetsClient {
     private static final String TOKEN_URI = "https://oauth2.googleapis.com/token";
     private static final String SCOPE = "https://www.googleapis.com/auth/spreadsheets";
     private static final String RANGE_SUFFIX = "!A1:D";
-    /** Update range for {@link #prependRows}: the inserted rows start at row 2. */
+    /** Update range for {@link #prependRows}: the written rows start at row 2. */
     private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
+
+    /** Probe range for {@link #prependRows}: the first data row, to decide insert vs direct write. */
+    private static final String ROW2_RANGE_SUFFIX = "!A2:D2";
 
     private static final String HEADER_RANGE_SUFFIX = "!A1:D1";
     private static final String RAW = "RAW";
@@ -231,24 +234,29 @@ public final class GoogleSheetsClient {
     }
 
     /**
-     * Inserts the given rows at row 2 of the month tab (shifting existing rows
-     * down) and writes their values into the inserted range, sorted by
+     * Writes the given payroll rows at row 2 of the month tab, sorted by
      * {@code Fecha} ascending (stable sort: same-date rows keep input order;
      * the caller's list is not mutated). This is the narrow exception to the
      * append-only writer, for payroll rows that must sit above the month's
-     * existing rows. The header guard and the ledger-after-visible-write order
-     * match {@link #appendRows}: the header row is written first with
-     * {@code valueInputOption=RAW} when missing, a legacy header fails fast
-     * before any insert or update, the {@code Fecha} column is formatted as
-     * {@code dd/mm/yyyy} before the insert, and the {@code [Tab, TransactionId]} pairs
-     * are appended to the hidden {@code _sync} ledger (also {@code RAW}) only
-     * after the visible update succeeds, then added to the in-memory cache.
-     * The insertion is one {@code insertDimension} batchUpdate with
-     * {@code inheritFromBefore=false} (the inserted rows stay blank until the
-     * update). If the insert succeeds but the update fails, the inserted rows
-     * stay blank and no ledger entry is recorded (the run exits 1); a retry
-     * inserts another row, so the owner may need to remove the blank row.
-     * Empty input does nothing (no HTTP calls).
+     * existing rows. Before writing, the tab's first data row ({@code A2:D2})
+     * is read: when it is missing or entirely blank, the rows are written
+     * directly at {@code A2:D} with {@code values.update} (no
+     * {@code insertDimension}, preserving template formatting/formulas in that
+     * row); when row 2 already has data, one {@code insertDimension}
+     * batchUpdate inserts {@code rows.size()} rows at index 1 (with
+     * {@code inheritFromBefore=false}, so the inserted rows stay blank until
+     * the update) and existing rows shift down. The header guard and the
+     * ledger-after-visible-write order match {@link #appendRows}: the header
+     * row is written first with {@code valueInputOption=RAW} when missing, a
+     * legacy header fails fast before any insert or update, the {@code Fecha}
+     * column is formatted as {@code dd/mm/yyyy} before the write, and the
+     * {@code [Tab, TransactionId]} pairs are appended to the hidden
+     * {@code _sync} ledger (also {@code RAW}) only after the visible update
+     * succeeds, then added to the in-memory cache. If the insert succeeds but
+     * the update fails, the inserted rows stay blank and no ledger entry is
+     * recorded (the run exits 1); a retry inserts another row, so the owner
+     * may need to remove the blank row. Empty input does nothing (no HTTP
+     * calls).
      */
     public void prependRows(YearMonth month, List<SheetRow> rows) {
         if (rows.isEmpty()) {
@@ -256,14 +264,15 @@ public final class GoogleSheetsClient {
         }
         String sheet = tabTitle(month);
         String token = prepareWrite(sheet);
-        int sheetId = sheetIdOf(sheet);
         List<SheetRow> sorted = sortedByFecha(rows);
-        insertRows(token, sheetId, sorted.size());
-        updateValues(
-                token,
-                quoted(sheet) + UPDATE_RANGE_SUFFIX,
-                USER_ENTERED,
-                toValuesJson(sorted.stream().map(SheetRow::values).toList()));
+        String valuesJson = toValuesJson(sorted.stream().map(SheetRow::values).toList());
+        if (firstDataRowIsEmpty(token, sheet)) {
+            updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED, valuesJson);
+        } else {
+            int sheetId = sheetIdOf(sheet);
+            insertRows(token, sheetId, sorted.size());
+            updateValues(token, quoted(sheet) + UPDATE_RANGE_SUFFIX, USER_ENTERED, valuesJson);
+        }
         appendLedger(token, sheet, sorted);
     }
 
@@ -333,7 +342,7 @@ public final class GoogleSheetsClient {
      */
     private void ensureHeader(String token, String sheet) {
         String sheetPrefix = quoted(sheet);
-        JsonArray headerRow = readHeaderRow(token, sheetPrefix + HEADER_RANGE_SUFFIX);
+        JsonArray headerRow = readFirstRow(token, sheetPrefix + HEADER_RANGE_SUFFIX);
         if (headerRow == null) {
             appendValues(token, sheetPrefix + RANGE_SUFFIX, RAW, toValuesJson(List.of(HEADER_VALUES)));
         } else {
@@ -663,7 +672,7 @@ public final class GoogleSheetsClient {
     }
 
     /** First row of the tab's header range, or {@code null} when the tab is empty. */
-    private JsonArray readHeaderRow(String token, String range) {
+    private JsonArray readFirstRow(String token, String range) {
         JsonObject result = readValues(range, token);
         if (!result.has("values")) {
             return null;
@@ -678,6 +687,20 @@ public final class GoogleSheetsClient {
             return "";
         }
         return row.get(index).getAsString();
+    }
+
+    /** True when the tab's first data row (A2:D2) is missing or all its cells are blank. */
+    private boolean firstDataRowIsEmpty(String token, String sheet) {
+        JsonArray row = readFirstRow(token, quoted(sheet) + ROW2_RANGE_SUFFIX);
+        if (row == null) {
+            return true;
+        }
+        for (int i = 0; i < row.size(); i++) {
+            if (!stringAt(row, i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

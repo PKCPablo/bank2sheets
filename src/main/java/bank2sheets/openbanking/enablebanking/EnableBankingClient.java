@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 
 /**
  * Enable Banking Account Information API client (AIS-only, read consent) for
@@ -44,6 +45,10 @@ import java.util.function.LongSupplier;
 public final class EnableBankingClient implements TransactionSource {
 
     private static final String BASE_URL = "https://api.enablebanking.com";
+
+    /** Internal whitespace run between two non-whitespace characters (display descriptions only). */
+    private static final Pattern INTERNAL_WHITESPACE = Pattern.compile("(?<=\\S)\\s+(?=\\S)");
+
     private static final long JWT_TTL_SECONDS = 3600;
     /** Fallback consent validity in seconds (90 days) when the ASPSP does not report one. */
     private static final long DEFAULT_CONSENT_VALIDITY_SECONDS = 90 * 86400;
@@ -213,20 +218,27 @@ public final class EnableBankingClient implements TransactionSource {
      * Display concept: when the raw text contains {@code //} segments, the last
      * non-blank trimmed segment (e.g. {@code TRANSFERENCIAS // TRANSFERENCIA
      * REALIZADA // GYM} -> {@code GYM}); text without {@code //} verbatim; the
-     * full raw text when every segment is blank.
+     * full raw text when every segment is blank. Repeated internal whitespace
+     * between non-whitespace characters is collapsed to a single space;
+     * leading/trailing whitespace is preserved.
      */
     private static String concept(String text) {
         if (!text.contains("//")) {
-            return text;
+            return collapseInternalWhitespace(text);
         }
         String[] segments = text.split("//");
         for (int i = segments.length - 1; i >= 0; i--) {
             String segment = segments[i].trim();
             if (!segment.isEmpty()) {
-                return segment;
+                return collapseInternalWhitespace(segment);
             }
         }
-        return text;
+        return collapseInternalWhitespace(text);
+    }
+
+    /** Collapses runs of internal whitespace between non-whitespace characters to one space. */
+    private static String collapseInternalWhitespace(String text) {
+        return INTERNAL_WHITESPACE.matcher(text).replaceAll(" ");
     }
 
     /**

@@ -817,6 +817,9 @@ class GoogleSheetsClientTest {
         http.stub(
                 "/sheet-1/values/'" + encoded + "'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
+        http.stub(
+                "/sheet-1/values/'" + encoded + "'!A2:D2",
+                "{\"values\":[[\"2026-09-02\",-1,\"'Compra\",\"'Puntual\"]]}");
         http.stub("/sheet-1/values/'_sync'!A2:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
     }
 
@@ -831,9 +834,9 @@ class GoogleSheetsClientTest {
                 List.of(new SheetRow(LocalDate.of(2026, 8, 27), new BigDecimal("1500.00"), "Nómina", "p1", "Nómina")));
 
         // requests: 0=token, 1=metadata, 2=ledger read, 3=header read, 4=fecha format,
-        // 5=insert, 6=update, 7=ledger append
-        assertEquals(8, http.requests.size());
-        FakeHttp.Request insert = http.requests.get(5);
+        // 5=A2:D2 read, 6=insert, 7=update, 8=ledger append
+        assertEquals(9, http.requests.size());
+        FakeHttp.Request insert = http.requests.get(6);
         assertEquals("POST", insert.method());
         assertEquals("https://sheets.googleapis.com/v4/spreadsheets/sheet-1:batchUpdate", insert.url());
         JsonObject insertRequest = JsonParser.parseString(insert.body())
@@ -850,7 +853,7 @@ class GoogleSheetsClientTest {
         assertFalse(range.has("inheritFromBefore"));
         assertEquals(false, insertRequest.get("inheritFromBefore").getAsBoolean());
 
-        FakeHttp.Request update = http.requests.get(6);
+        FakeHttp.Request update = http.requests.get(7);
         assertEquals("PUT", update.method());
         assertEquals(
                 "https://sheets.googleapis.com/v4/spreadsheets/sheet-1/values/"
@@ -865,7 +868,7 @@ class GoogleSheetsClientTest {
         assertEquals("'Nómina", first.get(2).getAsString());
         assertEquals("'Nómina", first.get(3).getAsString());
 
-        FakeHttp.Request ledgerAppend = http.requests.get(7);
+        FakeHttp.Request ledgerAppend = http.requests.get(8);
         assertEquals("{\"values\":[[\"Septiembre 2026\",\"p1\"]]}", ledgerAppend.body());
         // No visible-row append: the narrow insertion exception writes via PUT, not :append.
         assertTrue(http.requests.stream()
@@ -883,13 +886,13 @@ class GoogleSheetsClientTest {
                 List.of(new SheetRow(LocalDate.of(2026, 8, 27), new BigDecimal("1500.00"), "Nómina", "p1", "Nómina")));
 
         // requests: 0=token, 1=metadata, 2=ledger read, 3=header read, 4=header append,
-        // 5=fecha format, 6=insert, 7=update, 8=ledger append
-        assertEquals(9, http.requests.size());
+        // 5=fecha format, 6=A2:D2 read, 7=insert, 8=update, 9=ledger append
+        assertEquals(10, http.requests.size());
         FakeHttp.Request headerAppend = http.requests.get(4);
         assertEquals("POST", headerAppend.method());
         assertTrue(headerAppend.url().endsWith("'Septiembre%202026'!A1:D:append?valueInputOption=RAW"));
         assertEquals(SheetsTestSupport.HEADER_JSON, headerAppend.body());
-        FakeHttp.Request insert = http.requests.get(6);
+        FakeHttp.Request insert = http.requests.get(7);
         assertTrue(insert.body().contains("insertDimension"));
         // The RAW header append happens before the insertDimension.
         assertTrue(http.requests.indexOf(headerAppend) < http.requests.indexOf(insert));
@@ -925,6 +928,37 @@ class GoogleSheetsClientTest {
         client.prependRows(YearMonth.of(2026, 9), List.of());
 
         assertTrue(http.requests.isEmpty());
+    }
+
+    @Test
+    void prependRowsWritesDirectlyAtRowTwoWhenRowTwoIsEmpty() {
+        FakeHttp http = SheetsTestSupport.fakeHttp();
+        stubPrependMonth(http, "Septiembre 2026", SheetsTestSupport.HEADER_JSON);
+        http.stub("/sheet-1/values/'Septiembre%202026'!A2:D2", "{}");
+        GoogleSheetsClient client = client(http);
+
+        client.prependRows(
+                YearMonth.of(2026, 9),
+                List.of(new SheetRow(LocalDate.of(2026, 8, 27), new BigDecimal("1500.00"), "Nomina", "p1", "Nomina")));
+
+        assertTrue(http.requests.stream()
+                .noneMatch(r -> r.body() != null && r.body().contains("insertDimension")));
+        FakeHttp.Request update = http.requests.stream()
+                .filter(r -> "PUT".equals(r.method()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(update.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"));
+        JsonArray values =
+                JsonParser.parseString(update.body()).getAsJsonObject().getAsJsonArray("values");
+        assertEquals("2026-08-27", values.get(0).getAsJsonArray().get(0).getAsString());
+        FakeHttp.Request format = http.requests.stream()
+                .filter(r -> r.body() != null && r.body().contains("repeatCell"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(http.requests.indexOf(format) < http.requests.indexOf(update));
+        assertTrue(http.requests.stream()
+                .anyMatch(r ->
+                        "POST".equals(r.method()) && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW")));
     }
 
     @Test
@@ -1061,6 +1095,9 @@ class GoogleSheetsClientTest {
         http.stub(
                 "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
+        http.stub(
+                "/sheet-1/values/'Septiembre%202026'!A2:D2",
+                "{\"values\":[[\"2026-09-02\",-1,\"'Compra\",\"'Puntual\"]]}");
         http.stub("/sheet-1/values/'_sync'!A1:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1/values/'_sync'!A2:B:append?valueInputOption=RAW", "{\"spreadsheetId\":\"sheet-1\"}");
         GoogleSheetsClient client = client(http);

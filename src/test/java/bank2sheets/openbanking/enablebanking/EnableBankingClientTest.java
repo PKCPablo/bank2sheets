@@ -277,6 +277,42 @@ class EnableBankingClientTest {
     }
 
     @Test
+    void descriptionCollapsesRepeatedInternalWhitespace() {
+        FakeHttp http = new FakeHttp(BASE);
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "ref-1", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "1200.50", "currency": "EUR"},
+                   "remittance_information": ["CONSUM SAN JUAN          BENIMAGRELL  ES"],
+                   "booking_date": "2026-08-01"}
+                ]}
+                """);
+        EnableBankingClient client = client(http, () -> "");
+
+        Transaction transaction = client.fetchTransactions("uuid-1").get(0);
+
+        assertEquals("CONSUM SAN JUAN BENIMAGRELL ES", transaction.description());
+        assertEquals(
+                refId("ref-1", "2026-08-01|1200.50|EUR|CONSUM SAN JUAN          BENIMAGRELL  ES|"), transaction.id());
+    }
+
+    @Test
+    void descriptionCollapsesInternalWhitespaceInLastSegment() {
+        FakeHttp http = new FakeHttp(BASE);
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "ref-1", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "1200.50", "currency": "EUR"},
+                   "remittance_information": ["A // GYM     SPORT  "],
+                   "booking_date": "2026-08-01"}
+                ]}
+                """);
+        EnableBankingClient client = client(http, () -> "");
+
+        assertEquals("GYM SPORT", client.fetchTransactions("uuid-1").get(0).description());
+    }
+
+    @Test
     void descriptionWithoutSeparatorIsReturnedVerbatim() {
         FakeHttp http = new FakeHttp(BASE);
         http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """

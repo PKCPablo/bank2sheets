@@ -576,6 +576,9 @@ class MainCommandsTest {
         stubSpreadsheetTitles(sheets, "Septiembre 2026");
         stubMonthSheet(sheets, "Septiembre 2026");
         sheets.stub(
+                "/sheet-1/values/'Septiembre%202026'!A2:D2",
+                "{\"values\":[[\"2026-09-02\",-1,\"'Compra\",\"'Puntual\"]]}");
+        sheets.stub(
                 "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
@@ -660,6 +663,9 @@ class MainCommandsTest {
         FakeHttp sheets = SheetsTestSupport.fakeHttp();
         stubSpreadsheetTitles(sheets, "Septiembre 2026");
         stubMonthSheet(sheets, "Septiembre 2026");
+        sheets.stub(
+                "/sheet-1/values/'Septiembre%202026'!A2:D2",
+                "{\"values\":[[\"2026-09-02\",-1,\"'Compra\",\"'Puntual\"]]}");
         sheets.stub(
                 "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
@@ -796,6 +802,8 @@ class MainCommandsTest {
         stubSpreadsheetTitles(sheets, "Enero 2027");
         stubMonthSheet(sheets, "Enero 2027");
         sheets.stub(
+                "/sheet-1/values/'Enero%202027'!A2:D2", "{\"values\":[[\"2027-01-02\",-1,\"'Compra\",\"'Puntual\"]]}");
+        sheets.stub(
                 "/sheet-1/values/'Enero%202027'!A2:D?valueInputOption=USER_ENTERED", "{\"spreadsheetId\":\"sheet-1\"}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
@@ -847,6 +855,7 @@ class MainCommandsTest {
         sheets.stub(
                 "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D2", "{}");
         Path stateFile = sessionState();
         AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.");
         Main main = mainFor(cfg, http, sheets, stateFile);
@@ -855,23 +864,15 @@ class MainCommandsTest {
 
         assertEquals(0, result.exitCode(), result.stderr());
         assertTrue(result.stdout().contains("appended 1 new row(s)"));
-        FakeHttp.Request insert = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method())
+        assertTrue(sheets.requests.stream()
+                .noneMatch(r -> "POST".equals(r.method())
                         && r.url().endsWith("/sheet-1:batchUpdate")
-                        && r.body().contains("insertDimension"))
+                        && r.body().contains("insertDimension")));
+        FakeHttp.Request format = sheets.requests.stream()
+                .filter(r -> r.body() != null && r.body().contains("repeatCell"))
                 .findFirst()
                 .orElseThrow();
-        assertEquals(
-                42,
-                JsonParser.parseString(insert.body())
-                        .getAsJsonObject()
-                        .getAsJsonArray("requests")
-                        .get(0)
-                        .getAsJsonObject()
-                        .getAsJsonObject("insertDimension")
-                        .getAsJsonObject("range")
-                        .get("sheetId")
-                        .getAsInt());
+        assertTrue(format.body().contains("\"sheetId\":42"));
         assertTrue(sheets.requests.stream()
                 .anyMatch(r -> "PUT".equals(r.method())
                         && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED")));
@@ -903,6 +904,7 @@ class MainCommandsTest {
         sheets.stub(
                 "/sheet-1/values/'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED",
                 "{\"spreadsheetId\":\"sheet-1\"}");
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D2", "{}");
         // The two duplicateSheet creations consume the sequence; later batchUpdates
         // (addSheet _sync, repeatCell, insertDimension) fall back to the plain stub.
         sheets.stubSequence(
@@ -962,23 +964,10 @@ class MainCommandsTest {
         }
         assertTrue(syncCreate > lastDuplicate);
         // Payroll (Septiembre, sheetId 42) is still written before the normal Agosto append.
-        FakeHttp.Request insert = sheets.requests.stream()
-                .filter(r -> "POST".equals(r.method())
+        assertTrue(sheets.requests.stream()
+                .noneMatch(r -> "POST".equals(r.method())
                         && r.url().endsWith("/sheet-1:batchUpdate")
-                        && r.body().contains("insertDimension"))
-                .findFirst()
-                .orElseThrow();
-        assertEquals(
-                42,
-                JsonParser.parseString(insert.body())
-                        .getAsJsonObject()
-                        .getAsJsonArray("requests")
-                        .get(0)
-                        .getAsJsonObject()
-                        .getAsJsonObject("insertDimension")
-                        .getAsJsonObject("range")
-                        .get("sheetId")
-                        .getAsInt());
+                        && r.body().contains("insertDimension")));
         FakeHttp.Request put = sheets.requests.stream()
                 .filter(r -> "PUT".equals(r.method())
                         && r.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"))
