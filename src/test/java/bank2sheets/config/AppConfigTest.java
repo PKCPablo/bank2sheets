@@ -136,6 +136,30 @@ class AppConfigTest {
     }
 
     @Test
+    void balanceConceptDefaultsToBlank() {
+        assertEquals("", AppConfig.fromEnv(Map.of()).balanceConcept());
+    }
+
+    @Test
+    void readsBalanceConceptFromEnvironment() {
+        AppConfig config = AppConfig.fromEnv(Map.of("BANK2SHEETS_BALANCE_CONCEPT", "EQUILIBRIO DE CUENTAS"));
+        assertEquals("EQUILIBRIO DE CUENTAS", config.balanceConcept());
+    }
+
+    @Test
+    void withProviderStatePreservesBalanceConcept() {
+        AppConfig config = AppConfig.fromEnv(Map.of(
+                "BANK2SHEETS_PAYROLL_CONCEPT", "ACME S.L.",
+                "BANK2SHEETS_BALANCE_CONCEPT", "EQUILIBRIO DE CUENTAS"));
+
+        AppConfig updated = config.withProviderState("sess-2");
+
+        assertEquals("sess-2", updated.enableBankingSessionId());
+        assertEquals("ACME S.L.", updated.payrollConcept());
+        assertEquals("EQUILIBRIO DE CUENTAS", updated.balanceConcept());
+    }
+
+    @Test
     void withProviderStatePreservesAspspSettings() {
         AppConfig config = AppConfig.fromEnv(Map.of(
                 "ENABLE_BANKING_APP_ID", "eb-app-1",

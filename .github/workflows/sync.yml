@@ -38,4 +38,6 @@ jobs:
           GOOGLE_SPREADSHEET_ID: ${{ secrets.GOOGLE_SPREADSHEET_ID }}
           # Optional payroll routing; an unset secret is empty and safely disables the rule.
           BANK2SHEETS_PAYROLL_CONCEPT: ${{ secrets.BANK2SHEETS_PAYROLL_CONCEPT }}
+          # Optional balance routing; an unset secret is empty and safely disables the rule.
+          BANK2SHEETS_BALANCE_CONCEPT: ${{ secrets.BANK2SHEETS_BALANCE_CONCEPT }}
         run: java -jar target/bank2sheets-0.1.0-SNAPSHOT.jar sync

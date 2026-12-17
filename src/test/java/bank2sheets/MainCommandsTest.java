@@ -114,6 +114,7 @@ class MainCommandsTest {
                 "ES",
                 "personal",
                 new AccountConfig("enablebanking", "uuid-1"),
+                "",
                 "");
 
         Result result = runEnableBanking(http, stateFile, santander, "connect");
@@ -850,6 +851,222 @@ class MainCommandsTest {
     }
 
     @Test
+    void enableBankingSyncRoutesBalanceConceptToPreviousMonthEnd() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        // Newest first: a balance-matching debit dated in Octubre (accented/case
+        // variant of the concept) plus a normal Septiembre purchase.
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "bal-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "50.00", "currency": "EUR"},
+                   "remittance_information": ["EQUÍLIBRIO DE Cuentas"],
+                   "booking_date": "2026-10-05"},
+                  {"entry_reference": "buy-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "30.10", "currency": "EUR"},
+                   "remittance_information": ["Compra"],
+                   "booking_date": "2026-09-02"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Septiembre 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        // First A2:D read (normal pass) is empty -> normal row at row 2; second
+        // read (balance pass) shows it -> balance row lands at row 3.
+        sheets.stubSequence(
+                "/sheet-1/values/'Septiembre%202026'!A2:D",
+                new Response(200, "{}"),
+                new Response(200, "{\"values\":[[\"2026-09-02\",-30.1,\"'Compra\",\"'Puntual\"]]}"));
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "", "EQUILIBRIO DE CUENTAS");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 2 new row(s)"));
+        assertTrue(result.stdout().contains("Septiembre 2026: 2 row(s)"));
+        // The normal row is written at A2:D2 of the target month.
+        FakeHttp.Request normalPut = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method())
+                        && r.url().endsWith("'Septiembre%202026'!A2:D2?valueInputOption=USER_ENTERED"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "2026-09-02",
+                JsonParser.parseString(normalPut.body())
+                        .getAsJsonObject()
+                        .getAsJsonArray("values")
+                        .get(0)
+                        .getAsJsonArray()
+                        .get(0)
+                        .getAsString());
+        // The balance row lands after it at A3:D3, keeping its real next-month Fecha
+        // and the normal (non-NÓMINA) description.
+        FakeHttp.Request balancePut = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method())
+                        && r.url().endsWith("'Septiembre%202026'!A3:D3?valueInputOption=USER_ENTERED"))
+                .findFirst()
+                .orElseThrow();
+        JsonArray balanceRow = JsonParser.parseString(balancePut.body())
+                .getAsJsonObject()
+                .getAsJsonArray("values")
+                .get(0)
+                .getAsJsonArray();
+        assertEquals("2026-10-05", balanceRow.get(0).getAsString());
+        assertEquals(50.00, balanceRow.get(1).getAsDouble());
+        assertEquals("'EQUÍLIBRIO DE Cuentas", balanceRow.get(2).getAsString());
+        // No balance row is written to the transaction's own month tab.
+        assertTrue(sheets.requests.stream().noneMatch(r -> r.url().contains("'Octubre%202026'")));
+        // Both rows are recorded in the ledger under the target month tab.
+        List<FakeHttp.Request> ledgerAppends = sheets.requests.stream()
+                .filter(r -> "POST".equals(r.method()) && r.url().endsWith("'_sync'!A2:B:append?valueInputOption=RAW"))
+                .toList();
+        assertEquals(2, ledgerAppends.size());
+        for (FakeHttp.Request ledgerAppend : ledgerAppends) {
+            assertEquals(
+                    "Septiembre 2026",
+                    JsonParser.parseString(ledgerAppend.body())
+                            .getAsJsonObject()
+                            .getAsJsonArray("values")
+                            .get(0)
+                            .getAsJsonArray()
+                            .get(0)
+                            .getAsString());
+        }
+    }
+
+    @Test
+    void enableBankingSyncBalanceConceptMatchesDebitsAndCredits() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        // One debit and one credit matching the balance concept; both route to M-1.
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "bal-credit", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "100.00", "currency": "EUR"},
+                   "remittance_information": ["Equilibrio de cuentas"],
+                   "booking_date": "2026-10-05"},
+                  {"entry_reference": "bal-debit", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "50.00", "currency": "EUR"},
+                   "remittance_information": ["EQUILIBRIO DE CUENTAS"],
+                   "booking_date": "2026-10-03"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Septiembre 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "", "EQUILIBRIO DE CUENTAS");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 2 new row(s)"));
+        FakeHttp.Request put = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method()) && r.url().contains("'Septiembre%202026'!A"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(put.url().endsWith("'Septiembre%202026'!A2:D3?valueInputOption=USER_ENTERED"));
+        JsonArray rows = JsonParser.parseString(put.body()).getAsJsonObject().getAsJsonArray("values");
+        assertEquals(2, rows.size());
+        assertEquals("2026-10-03", rows.get(0).getAsJsonArray().get(0).getAsString());
+        assertEquals("2026-10-05", rows.get(1).getAsJsonArray().get(0).getAsString());
+        assertTrue(sheets.requests.stream().noneMatch(r -> r.url().contains("'Octubre%202026'")));
+    }
+
+    @Test
+    void enableBankingSyncPayrollTakesPrecedenceOverBalanceConcept() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        // Positive credit matching both configured concepts: payroll wins.
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "pay-1", "credit_debit_indicator": "CRDT",
+                   "transaction_amount": {"amount": "1599.80", "currency": "EUR"},
+                   "remittance_information": ["ACME S.L. NOMINA Equilibrio de cuentas"],
+                   "booking_date": "2026-08-27"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Septiembre 2026");
+        stubMonthSheet(sheets, "Septiembre 2026");
+        // Empty A2:D2 -> the payroll is written directly at row 2.
+        sheets.stub("/sheet-1/values/'Septiembre%202026'!A2:D2", "{}");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "ACME S.L.", "EQUILIBRIO DE CUENTAS");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        // Payroll routing: next month's tab at row 2, NÓMINA display.
+        FakeHttp.Request put = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method()) && r.url().contains("'Septiembre%202026'!A"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(put.url().endsWith("'Septiembre%202026'!A2:D?valueInputOption=USER_ENTERED"));
+        JsonArray row = JsonParser.parseString(put.body())
+                .getAsJsonObject()
+                .getAsJsonArray("values")
+                .get(0)
+                .getAsJsonArray();
+        assertEquals("2026-08-27", row.get(0).getAsString());
+        assertEquals("'NÓMINA", row.get(2).getAsString());
+        // The balance concept did not route it to the previous month.
+        assertTrue(sheets.requests.stream().noneMatch(r -> r.url().contains("'Agosto%202026'")));
+        assertTrue(sheets.requests.stream()
+                .noneMatch(r -> "POST".equals(r.method()) && r.body().contains("insertDimension")));
+    }
+
+    @Test
+    void enableBankingSyncWithoutBalanceConceptKeepsDateMonthRouting() throws IOException {
+        FakeHttp http = new FakeHttp(EB_BASE);
+        stubSession(http, "[\"uuid-1\"]");
+        stubAccountDetails(http, "uuid-1", "Cuenta Nominas");
+        http.stub("/accounts/uuid-1/transactions?transaction_status=BOOK", """
+                {"transactions": [
+                  {"entry_reference": "bal-1", "credit_debit_indicator": "DRDT",
+                   "transaction_amount": {"amount": "50.00", "currency": "EUR"},
+                   "remittance_information": ["EQUILIBRIO DE CUENTAS"],
+                   "booking_date": "2026-10-05"}
+                ]}
+                """);
+        FakeHttp sheets = SheetsTestSupport.fakeHttp();
+        stubSpreadsheetTitles(sheets, "Octubre 2026");
+        stubMonthSheet(sheets, "Octubre 2026");
+        Path stateFile = sessionState();
+        AppConfig cfg = enableBankingConfig("sess-eb-1", "", "");
+        Main main = mainFor(cfg, http, sheets, stateFile);
+
+        Result result = CliTestSupport.capture(() -> main.dispatch(new String[] {"sync"}));
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        assertTrue(result.stdout().contains("appended 1 new row(s)"));
+        // Blank balance concept: the row keeps its own date-month tab.
+        FakeHttp.Request put = sheets.requests.stream()
+                .filter(r -> "PUT".equals(r.method()) && r.url().contains("'Octubre%202026'!A"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(put.url().endsWith("'Octubre%202026'!A2:D2?valueInputOption=USER_ENTERED"));
+        assertEquals(
+                "2026-10-05",
+                JsonParser.parseString(put.body())
+                        .getAsJsonObject()
+                        .getAsJsonArray("values")
+                        .get(0)
+                        .getAsJsonArray()
+                        .get(0)
+                        .getAsString());
+        assertTrue(sheets.requests.stream().noneMatch(r -> r.url().contains("'Septiembre%202026'")));
+    }
+
+    @Test
     void enableBankingSyncRoutesDecemberPayrollToJanuary() throws IOException {
         FakeHttp http = new FakeHttp(EB_BASE);
         stubSession(http, "[\"uuid-1\"]");
@@ -1323,6 +1540,11 @@ class MainCommandsTest {
 
     /** Same as above with a payroll concept (blank = payroll routing off). */
     private static AppConfig enableBankingConfig(String sessionId, String payrollConcept) {
+        return enableBankingConfig(sessionId, payrollConcept, "");
+    }
+
+    /** Same as above with a payroll and a balance concept (blank = routing off). */
+    private static AppConfig enableBankingConfig(String sessionId, String payrollConcept, String balanceConcept) {
         return new AppConfig(
                 "app-1",
                 TestKeys.base64Pem(),
@@ -1332,7 +1554,8 @@ class MainCommandsTest {
                 "",
                 "",
                 new AccountConfig("enablebanking", "uuid-1"),
-                payrollConcept);
+                payrollConcept,
+                balanceConcept);
     }
 
     /** Writes the runtime state file with the Enable Banking session id and returns its path. */

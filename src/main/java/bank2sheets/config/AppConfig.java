@@ -18,6 +18,11 @@ import java.util.Map;
  * <p>The optional {@code BANK2SHEETS_PAYROLL_CONCEPT} enables payroll routing:
  * positive credits whose description contains the concept (case-insensitive)
  * are written to the next month's tab at row 2; blank disables the feature.
+ *
+ * <p>The optional {@code BANK2SHEETS_BALANCE_CONCEPT} enables balance routing:
+ * transactions (any sign) whose description contains the concept
+ * (case- and accent-insensitive) are written to the previous month's tab at the
+ * end of its data; blank disables the feature.
  */
 public record AppConfig(
         String enableBankingAppId,
@@ -28,9 +33,10 @@ public record AppConfig(
         String enableBankingAspspCountry,
         String enableBankingPsuType,
         AccountConfig account,
-        String payrollConcept) {
+        String payrollConcept,
+        String balanceConcept) {
 
-    /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal) and the payroll concept (off). */
+    /** Convenience constructor defaulting the ASPSP settings (blank -> BBVA/ES/personal) and both routing concepts (off). */
     public AppConfig(
             String enableBankingAppId,
             String enableBankingPrivateKeyB64,
@@ -46,6 +52,7 @@ public record AppConfig(
                 "",
                 "",
                 account,
+                "",
                 "");
     }
 
@@ -64,7 +71,8 @@ public record AppConfig(
                 enableBankingAspspCountry,
                 enableBankingPsuType,
                 account,
-                payrollConcept);
+                payrollConcept,
+                balanceConcept);
     }
 
     /**
@@ -109,7 +117,8 @@ public record AppConfig(
                 env.getOrDefault("ENABLE_BANKING_ASPSP_COUNTRY", ""),
                 env.getOrDefault("ENABLE_BANKING_PSU_TYPE", ""),
                 parseAccount(env.getOrDefault("BANK2SHEETS_ACCOUNTS", "")),
-                env.getOrDefault("BANK2SHEETS_PAYROLL_CONCEPT", ""));
+                env.getOrDefault("BANK2SHEETS_PAYROLL_CONCEPT", ""),
+                env.getOrDefault("BANK2SHEETS_BALANCE_CONCEPT", ""));
     }
 
     /**

@@ -291,7 +291,18 @@ public final class Main {
      * {@link GoogleSheetsClient#prependRows}, so the payroll sits above the
      * month's existing rows; payroll months are processed before the normal
      * months. With no concept configured the behavior is identical to the
-     * append-only routing. After appending, a warning-only protection pass
+     * append-only routing.
+     *
+     * <p>Balance routing: when {@code BANK2SHEETS_BALANCE_CONCEPT} is set
+     * (non-blank), non-payroll transactions of any sign whose description
+     * contains the concept (case- and accent-insensitive) are routed to the
+     * <em>previous</em> month's tab ({@code madeOn} month - 1) and appended
+     * after the normal rows at the end of its data via the regular
+     * {@link GoogleSheetsClient#appendRows} free-row path; the row keeps its
+     * real {@code Fecha} (the next-month date). Payroll matching is evaluated
+     * first, so a transaction matching both concepts stays payroll. With no
+     * concept configured the behavior is identical to the append-only routing.
+     * After appending, a warning-only protection pass
      * marks every closed month tab (see
      * {@link GoogleSheetsClient#protectCompletedMonths}).
      * Exits 0 on success and 1 on missing configuration or
@@ -307,7 +318,9 @@ public final class Main {
             TransactionSource source = sources.apply(resolved);
             AccountConfig account = resolved.account();
             String payrollConcept = normalizedPayrollConcept(resolved);
+            String balanceConcept = normalizedBalanceConcept(resolved);
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
+            Map<YearMonth, List<SheetRow>> balanceByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
             Set<String> seen = new HashSet<>();
             List<Transaction> accountTransactions = source.fetchTransactions(account.providerAccountId());
@@ -319,6 +332,7 @@ public final class Main {
                 }
                 String categoria = classifier.categorize(transaction);
                 boolean payroll = isPayroll(transaction, payrollConcept);
+                boolean balance = !payroll && isBalance(transaction, balanceConcept);
                 SheetRow row = new SheetRow(
                         transaction.madeOn(),
                         transaction.amount(),
@@ -330,16 +344,23 @@ public final class Main {
                             .computeIfAbsent(
                                     YearMonth.from(transaction.madeOn()).plusMonths(1), m -> new ArrayList<>())
                             .add(row);
+                } else if (balance) {
+                    balanceByMonth
+                            .computeIfAbsent(
+                                    YearMonth.from(transaction.madeOn()).minusMonths(1), m -> new ArrayList<>())
+                            .add(row);
                 } else {
                     byMonth.computeIfAbsent(YearMonth.from(transaction.madeOn()), m -> new ArrayList<>())
                             .add(row);
                 }
             }
             // Pre-create all needed month tabs in ascending YearMonth order so
-            // new tabs appear chronologically regardless of payroll routing
-            // (payroll months are written first but must not be created first).
+            // new tabs appear chronologically regardless of payroll or balance
+            // routing (payroll months are written first but must not be created
+            // first).
             Set<YearMonth> monthsToEnsure = new TreeSet<>();
             monthsToEnsure.addAll(payrollByMonth.keySet());
+            monthsToEnsure.addAll(balanceByMonth.keySet());
             monthsToEnsure.addAll(byMonth.keySet());
             for (YearMonth month : monthsToEnsure) {
                 sheetsClient.ensureMonthTab(month);
@@ -347,6 +368,9 @@ public final class Main {
             Map<YearMonth, List<SheetRow>> appendedByMonth = new TreeMap<>();
             appendNew(sheetsClient, payrollByMonth, true, appendedByMonth);
             appendNew(sheetsClient, byMonth, false, appendedByMonth);
+            // Balance rows land after the normal rows of the same run, at the
+            // end of the target month's data.
+            appendNew(sheetsClient, balanceByMonth, false, appendedByMonth);
             int appended =
                     appendedByMonth.values().stream().mapToInt(List::size).sum();
             int protectedMonths = sheetsClient.protectCompletedMonths(currentMonth.get());
@@ -365,8 +389,21 @@ public final class Main {
 
     /** Payroll match: configured concept, positive amount, and normalized description containing it (case/accent-insensitive). */
     private static boolean isPayroll(Transaction transaction, String concept) {
+        return transaction.amount().signum() > 0 && matchesConcept(transaction, concept);
+    }
+
+    /**
+     * Balance match: configured concept and normalized description containing it
+     * (case/accent-insensitive), for either transaction sign. Payroll is
+     * evaluated first, so a payroll match never reaches this check.
+     */
+    private static boolean isBalance(Transaction transaction, String concept) {
+        return matchesConcept(transaction, concept);
+    }
+
+    /** Shared concept match: non-blank normalized concept contained in the normalized description. */
+    private static boolean matchesConcept(Transaction transaction, String concept) {
         return !concept.isBlank()
-                && transaction.amount().signum() > 0
                 && TextNormalizer.normalize(transaction.description()).contains(concept);
     }
 
@@ -446,6 +483,10 @@ public final class Main {
 
     private static String normalizedPayrollConcept(AppConfig config) {
         return TextNormalizer.normalize(config.payrollConcept());
+    }
+
+    private static String normalizedBalanceConcept(AppConfig config) {
+        return TextNormalizer.normalize(config.balanceConcept());
     }
 
     private static String toJson(Transaction transaction, String description) {

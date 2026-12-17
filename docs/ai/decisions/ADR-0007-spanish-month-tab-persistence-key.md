@@ -32,6 +32,15 @@ Implemented by `plans/2026-11-19_142527-payroll-first-row-next-month.md` (GitHub
 - **Year switch:** with the feature enabled, switch `GOOGLE_SPREADSHEET_ID` before the January 1 sync, because a December payroll routes to `Enero <next year>`; the original February 1 timing remains the default when the feature is off. The first sync against the new spreadsheet can recreate prior-month tabs there during the provider's ~90-day window.
 - **Reference:** `decisions/ADR-0011-payroll-first-row-routing.md` (full decision) and the ADR-0008 dated amendment (narrow writer exception).
 
+## Amendment (2026-12-17): configured balance routing to the previous month end
+
+Implemented by `plans/2026-12-17_115622-balance-concept-previous-month-end-routing.md` (ADR-0015). The original text above is kept as history. This amendment adds a second configured exception to the month-tab routing key, mirroring the payroll exception in the opposite direction.
+
+- **Balance routing key exception:** when `BANK2SHEETS_BALANCE_CONCEPT` is set (non-blank), a non-payroll transaction of **any sign** whose normalized `Descripción` contains the concept (case- and accent-insensitive) is routed to the `M-1` tab where M = `YearMonth.from(madeOn)`, keeping its real `Fecha` (the next-month date is not rewritten). All other rows keep `tab = YearMonth.from(madeOn)`. Payroll matching is evaluated first, so a transaction matching both concepts stays payroll (`M+1`, row 2). With the concept blank the routing is exactly the original rule; `fetch` is unchanged.
+- **Placement exception (end, not row 2):** a balance row is appended after the normal-row pass via the regular `appendRows` free-row path, landing at the end of the target month's data (after existing and same-run normal rows); populated rows are never rewritten and template `E+` is untouched. Unlike the payroll exception, this does not shift existing rows.
+- **Year switch:** no early-switch requirement is added. A January balance transaction targets the previous December, which is written into the current spreadsheet (the single configured `GOOGLE_SPREADSHEET_ID`); there is no automatic cross-spreadsheet routing.
+- **Reference:** `decisions/ADR-0015-balance-concept-previous-month-routing.md` (full decision).
+
 ## Alternatives considered
 
 - **Keep `YYYY-MM` titles:** rejected by the owner's requested naming.
