@@ -16,6 +16,12 @@ import java.util.Map;
 public class FakeHttp implements HttpExchange {
 
     public final Map<String, Response> responses = new HashMap<>();
+    /**
+     * Prefix-keyed responses for requests whose exact path+query varies (e.g. a
+     * row-targeted PUT range); consulted only when no exact stub matches.
+     */
+    private final Map<String, Response> prefixResponses = new HashMap<>();
+
     public final List<Request> requests = new ArrayList<>();
 
     /** Queued responses per key, popped before the {@link #responses} map is consulted. */
@@ -37,6 +43,16 @@ public class FakeHttp implements HttpExchange {
     }
 
     /**
+     * Stubs a response for any request whose path+query starts with the given
+     * prefix (longest matching prefix wins); used when the exact key varies,
+     * e.g. a row-targeted PUT whose range depends on the computed start row.
+     * Exact {@link #stub} entries always take priority.
+     */
+    public void stubPrefix(String pathPrefix, String body) {
+        prefixResponses.put(pathPrefix, new Response(200, body));
+    }
+
+    /**
      * Queues responses for a key: {@link #exchange} pops them in order for the
      * first calls, then falls back to the {@link #responses} map. Additive to
      * the plain stub map, which stays unchanged for all other tests.
@@ -54,6 +70,13 @@ public class FakeHttp implements HttpExchange {
             return sequence.poll();
         }
         Response response = responses.get(key);
+        if (response == null) {
+            response = prefixResponses.entrySet().stream()
+                    .filter(entry -> key.startsWith(entry.getKey()))
+                    .reduce((a, b) -> b.getKey().length() > a.getKey().length() ? b : a)
+                    .map(Map.Entry::getValue)
+                    .orElse(null);
+        }
         return response == null
                 ? new Response(404, "{\"error\": {\"message\": \"no stub for %s\"}}".formatted(key))
                 : response;

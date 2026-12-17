@@ -16,6 +16,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,6 +34,10 @@ import java.util.Set;
  * with an in-memory fake, so no real Google API call happens outside manual owner
  * validation.
  *
+ * <p>{@link #verifyReadOnly()} is the read-only preflight used by the
+ * {@code doctor} command: it performs only token, metadata, and header GETs and
+ * never creates tabs or writes values.
+ *
  * <p>Target layout: one tab per month titled with the Spanish month name and
  * year (e.g. {@code Noviembre 2026}), columns A..D:
  * {@code Fecha, Movimientos, Descripción, Categoría}. A missing month tab is
@@ -42,7 +47,7 @@ import java.util.Set;
  * {@code _sync} ledger — inserted at the end of the spreadsheet so the template
  * stays first; when the first sheet is itself a month tab or {@code _sync}, the
  * tab falls back to a bare {@code addSheet} creation and the canonical header
- * is written when missing. The visible row append uses
+ * is written when missing. The visible row write uses
  * {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
  * {@code yyyy-MM-dd} and parsed into a date-typed cell whose display is pinned
  * to {@code dd/mm/yyyy} by a {@code repeatCell} number-format write before
@@ -50,16 +55,23 @@ import java.util.Set;
  * {@code Descripción}/{@code Categoría} are
  * apostrophe-escaped by {@link SheetRow} so formula-like or number/date-like
  * text stays literal; amounts sent as JSON numbers become numeric cells (non-string
- * JSON values are not parsed even under {@code USER_ENTERED}). Each append
+ * JSON values are not parsed even under {@code USER_ENTERED}). Each visible
  * batch is sorted by {@code Fecha} ascending (stable, so same-date rows keep
  * the caller's input order — the caller supplies reverse provider order). The header row is written once per tab when missing, with
  * {@code valueInputOption=RAW}; a tab whose existing header does not match the
  * four expected cells (e.g. a legacy {@code Importe}-era header) fails
  * fast with a reset instruction instead of being migrated. The header guard
  * probes only {@code A1:D1}: owner-managed columns beyond D (E and later) are
- * ignored and never read or written. Existing rows
- * written by older versions as {@code DD/MM/YYYY} text stay text: the only
- * existing-row read is the {@code A1:D1} header check, so a matching
+ * ignored and never read or written. Normal visible rows do not use
+ * {@code values.append}: because a template-duplicated tab carries blank
+ * {@code A:D} rows with formulas in {@code E+}, an append would land after the
+ * template block; instead {@link #appendRows} reads {@code A2:D} to locate the
+ * first free {@code A:D} row and writes there with {@code values.update}, so
+ * template formulas/formatting in {@code E+} stay untouched and no populated
+ * row is ever rewritten. Existing rows
+ * written by older versions as {@code DD/MM/YYYY} text stay text: the
+ * existing-row reads are the {@code A1:D1} header check and the {@code A2:D}
+ * free-row scan, so a matching
  * four-column header with older text-date rows is accepted and no row
  * migration runs. Dedupe uses a
  * hidden {@code _sync} helper tab
@@ -69,11 +81,11 @@ import java.util.Set;
  * never loses them. Completed month tabs are warning-protected on demand
  * ({@link #protectCompletedMonths}); current and future tabs are left editable.
  *
- * <p>{@link #prependRows} is the one narrow exception to the append-only
- * writer: it inserts new rows at row 2 (shifting existing rows down) instead
- * of appending, for payroll rows that must sit above the month's existing
- * rows. It reuses the same header guard and the same ledger-after-visible-write
- * order as {@link #appendRows}.
+ * <p>{@link #prependRows} is the payroll row-2 write path: it inserts new rows
+ * at row 2 (shifting existing rows down) instead of writing into the first
+ * free {@code A:D} row, for payroll rows that must sit above the month's
+ * existing rows. It reuses the same header guard and the same
+ * ledger-after-visible-write order as {@link #appendRows}.
  * </p>
  */
 public final class GoogleSheetsClient {
@@ -84,6 +96,13 @@ public final class GoogleSheetsClient {
     private static final String RANGE_SUFFIX = "!A1:D";
     /** Update range for {@link #prependRows}: the written rows start at row 2. */
     private static final String UPDATE_RANGE_SUFFIX = "!A2:D";
+
+    /**
+     * Read range for {@link #nextDataRow}: the data area below the header, used
+     * to locate the first free {@code A:D} row (template rows with formulas in
+     * {@code E+} show up as blank {@code A:D} cells here).
+     */
+    private static final String DATA_READ_RANGE_SUFFIX = "!A2:D";
 
     /** Probe range for {@link #prependRows}: the first data row, to decide insert vs direct write. */
     private static final String ROW2_RANGE_SUFFIX = "!A2:D2";
@@ -182,6 +201,31 @@ public final class GoogleSheetsClient {
     }
 
     /**
+     * Read-only preflight for {@code doctor}: obtains an access token, reads
+     * spreadsheet metadata, and validates the canonical header of existing
+     * month tabs and of the first-sheet template when present. Never creates
+     * tabs or writes; missing headers are allowed because sync would write them.
+     */
+    public void verifyReadOnly() {
+        String token = accessToken();
+        ensureSheetTitles();
+        List<String> toCheck = new ArrayList<>();
+        if (isTemplateSheet()) {
+            toCheck.add(firstSheetTitle);
+        }
+        sheetTitles.stream()
+                .filter(title -> parseTabTitle(title) != null)
+                .sorted()
+                .forEach(toCheck::add);
+        for (String sheet : toCheck) {
+            JsonArray headerRow = readFirstRow(token, quoted(sheet) + HEADER_RANGE_SUFFIX);
+            if (headerRow != null) {
+                requireCanonicalHeader(sheet, headerRow);
+            }
+        }
+    }
+
+    /**
      * Returns the transaction ids already recorded for the month tab in the
      * hidden {@code _sync} ledger, as a mutable copy the caller can extend
      * with in-run ids.
@@ -193,24 +237,32 @@ public final class GoogleSheetsClient {
     }
 
     /**
-     * Appends the given rows to the month tab in one batch after the header,
-     * sorted by {@code Fecha} ascending (stable sort: same-date rows keep input
-     * order; the caller's list is not mutated). The visible rows are appended
-     * with {@code valueInputOption=USER_ENTERED}: {@code Fecha} is sent as ISO
-     * {@code yyyy-MM-dd} and parsed into a date-typed cell whose display is
-     * pinned to {@code dd/mm/yyyy} by a {@code repeatCell} number-format write
-     * before the append (locale- and template-independent), while
-     * {@code Descripción}/{@code Categoría} are apostrophe-escaped by
-     * {@link SheetRow} so formula-like or number/date-like text stays literal.
-     * When the tab has no header yet, the header row is written first with
-     * {@code valueInputOption=RAW} so a fresh tab gets the expected columns.
-     * A tab whose existing header does not match the four expected cells (e.g.
-     * a legacy {@code Importe}-era header) fails fast with a reset
-     * instruction; nothing is appended to it. Existing rows written by older
-     * versions as {@code DD/MM/YYYY} text stay text: the only existing-row read
-     * is the {@code A1:D1} header check, so a matching four-column header with
-     * older text-date rows is accepted and no row migration runs. Empty input
-     * does nothing (no HTTP calls). After the visible append succeeds, one
+     * Writes the given rows into the month tab's first free {@code A:D} rows in
+     * one batch, sorted by {@code Fecha} ascending (stable sort: same-date rows
+     * keep input order; the caller's list is not mutated). The first free row
+     * is located by reading {@code A2:D} and taking the row after the last row
+     * with any non-empty cell (row 2 when the tab has no data yet; the row
+     * after the payroll row when one sits at row 2), so template-duplicated
+     * tabs fill their blank {@code A:D} template rows instead of appending
+     * after the template block. The visible rows are written with
+     * {@code values.update} and {@code valueInputOption=USER_ENTERED}:
+     * {@code Fecha} is sent as ISO {@code yyyy-MM-dd} and parsed into a
+     * date-typed cell whose display is pinned to {@code dd/mm/yyyy} by a
+     * {@code repeatCell} number-format write before the write (locale- and
+     * template-independent), while {@code Descripción}/{@code Categoría} are
+     * apostrophe-escaped by {@link SheetRow} so formula-like or number/date-like
+     * text stays literal. Only columns {@code A:D} are read and written:
+     * template formulas/formatting in {@code E+} stay untouched and populated
+     * rows are never rewritten. When the tab has no header yet, the header row
+     * is written first with {@code valueInputOption=RAW} so a fresh tab gets
+     * the expected columns. A tab whose existing header does not match the four
+     * expected cells (e.g. a legacy {@code Importe}-era header) fails fast with
+     * a reset instruction; nothing is written to it. Existing rows written by
+     * older versions as {@code DD/MM/YYYY} text stay text: the existing-row
+     * reads are the {@code A1:D1} header check and the {@code A2:D} free-row
+     * scan, so a matching four-column header with older text-date rows is
+     * accepted and no row migration runs. Empty input does nothing (no HTTP
+     * calls). After the visible write succeeds, one
      * {@code [Tab, TransactionId]} pair per row is appended to the hidden
      * {@code _sync} ledger (also {@code RAW}) and only then added to the
      * in-memory cache; a failed ledger append throws before the cache is
@@ -223,9 +275,11 @@ public final class GoogleSheetsClient {
         String sheet = tabTitle(month);
         String token = prepareWrite(sheet);
         List<SheetRow> sorted = sortedByFecha(rows);
-        appendValues(
+        int startRow = nextDataRow(token, sheet);
+        String range = quoted(sheet) + "!A" + startRow + ":D" + (startRow + sorted.size() - 1);
+        updateValues(
                 token,
-                quoted(sheet) + RANGE_SUFFIX,
+                range,
                 USER_ENTERED,
                 toValuesJson(sorted.stream().map(SheetRow::values).toList()));
         appendLedger(token, sheet, sorted);
@@ -234,8 +288,8 @@ public final class GoogleSheetsClient {
     /**
      * Writes the given payroll rows at row 2 of the month tab, sorted by
      * {@code Fecha} ascending (stable sort: same-date rows keep input order;
-     * the caller's list is not mutated). This is the narrow exception to the
-     * append-only writer, for payroll rows that must sit above the month's
+     * the caller's list is not mutated). This is the payroll row-2 write path,
+     * for payroll rows that must sit above the month's
      * existing rows. Before writing, the tab's first data row ({@code A2:D2})
      * is read: when it is missing or entirely blank, the rows are written
      * directly at {@code A2:D} with {@code values.update} (no
@@ -341,13 +395,18 @@ public final class GoogleSheetsClient {
         if (headerRow == null) {
             appendValues(token, sheetPrefix + RANGE_SUFFIX, RAW, toValuesJson(List.of(HEADER_VALUES)));
         } else {
-            if (headerRow.size() != HEADER_VALUES.size()) {
+            requireCanonicalHeader(sheet, headerRow);
+        }
+    }
+
+    /** Validates a present four-cell header against the canonical columns; throws the reset error on mismatch. */
+    private static void requireCanonicalHeader(String sheet, JsonArray headerRow) {
+        if (headerRow.size() != HEADER_VALUES.size()) {
+            throw unexpectedHeader(sheet);
+        }
+        for (int i = 0; i < HEADER_VALUES.size(); i++) {
+            if (!HEADER_VALUES.get(i).equals(stringAt(headerRow, i))) {
                 throw unexpectedHeader(sheet);
-            }
-            for (int i = 0; i < HEADER_VALUES.size(); i++) {
-                if (!HEADER_VALUES.get(i).equals(stringAt(headerRow, i))) {
-                    throw unexpectedHeader(sheet);
-                }
             }
         }
     }
@@ -688,12 +747,41 @@ public final class GoogleSheetsClient {
         if (row == null) {
             return true;
         }
-        for (int i = 0; i < row.size(); i++) {
-            if (!stringAt(row, i).isEmpty()) {
-                return false;
+        return !rowHasData(row);
+    }
+
+    /**
+     * Returns the first free {@code A:D} data row of the tab: one read of
+     * {@code A2:D} (the area below the header), then the row after the last row
+     * with any non-empty cell in {@code A:D}. Row 2 when the tab has no data
+     * yet; the row after the payroll row when one sits at row 2. Entirely blank
+     * rows (template rows whose {@code A:D} cells are empty while {@code E+}
+     * holds formulas) count as no data, so normal rows fill them instead of
+     * landing after the template block; populated rows are never rewritten.
+     */
+    private int nextDataRow(String token, String sheet) {
+        JsonObject result = readValues(quoted(sheet) + DATA_READ_RANGE_SUFFIX, token);
+        if (!result.has("values")) {
+            return 2;
+        }
+        JsonArray values = result.getAsJsonArray("values");
+        int lastRow = 1; // row 1 = header
+        for (int i = 0; i < values.size(); i++) {
+            if (rowHasData(values.get(i).getAsJsonArray())) {
+                lastRow = i + 2; // values[0] is row 2
             }
         }
-        return true;
+        return lastRow + 1;
+    }
+
+    /** True when any cell of the row is present and non-blank (missing cells and JSON null are empty). */
+    private static boolean rowHasData(JsonArray row) {
+        for (int i = 0; i < row.size(); i++) {
+            if (!stringAt(row, i).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -796,8 +884,11 @@ public final class GoogleSheetsClient {
         return "'" + sheet.replace(" ", "%20") + "'";
     }
 
-    /** Tab title for a month: Spanish month name, space, four-digit year (e.g. {@code Agosto 2026}). */
-    private static String tabTitle(YearMonth month) {
+    /**
+     * Tab title for a month: Spanish month name, space, four-digit year (e.g. {@code Agosto 2026}).
+     * Also used by the {@code sync} summary to name month tabs in the appended-rows breakdown.
+     */
+    public static String tabTitle(YearMonth month) {
         return SPANISH_MONTHS.get(month.getMonthValue() - 1) + " " + month.getYear();
     }
 }

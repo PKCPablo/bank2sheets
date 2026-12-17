@@ -2,10 +2,13 @@ package bank2sheets;
 
 import bank2sheets.categorize.CategoryClassifier;
 import bank2sheets.categorize.ConceptAliases;
+import bank2sheets.categorize.TextNormalizer;
 import bank2sheets.config.AccountConfig;
 import bank2sheets.config.AppConfig;
+import bank2sheets.config.EnableBankingConfig;
 import bank2sheets.config.RuntimeState;
 import bank2sheets.config.SheetsConfig;
+import bank2sheets.http.Rs256Jwt;
 import bank2sheets.model.Account;
 import bank2sheets.model.Transaction;
 import bank2sheets.openbanking.ProviderSources;
@@ -19,7 +22,6 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -30,8 +32,8 @@ import java.util.function.Supplier;
 /**
  * Command line entrypoint for bank2sheets.
  *
- * <p>Dispatch plus the {@code connect}/{@code fetch}/{@code sync} commands live
- * here. Credentials are read from the environment at runtime, never stored in
+ * <p>Dispatch plus the {@code connect}/{@code fetch}/{@code sync}/{@code doctor}
+ * commands live here. Credentials are read from the environment at runtime, never stored in
  * the repository. Only the Enable Banking session id is persisted, in a
  * gitignored runtime state file.
  */
@@ -48,6 +50,7 @@ public final class Main {
               connect   Authorize a bank account (one-time AIS-only consent)
               fetch     Fetch transactions for the configured account and print them as JSON
               sync      Fetch transactions and sync new ones to Google Sheets (idempotent)
+              doctor    Validate configuration and Google Sheets access without calling the bank
               help      Show this help
 
             Configuration is read from environment variables at runtime.
@@ -141,6 +144,9 @@ public final class Main {
             case "sync" -> {
                 return sync();
             }
+            case "doctor" -> {
+                return doctor();
+            }
             default -> {
                 System.err.println("Unknown command: " + args[0]);
                 System.err.print(USAGE);
@@ -212,6 +218,30 @@ public final class Main {
         }
     }
 
+    /**
+     * Read-only preflight: validates local Enable Banking config/signing key,
+     * account/session presence, and Google Sheets auth/metadata/headers without
+     * calling Enable Banking or writing to Sheets.
+     */
+    private int doctor() {
+        AppConfig resolved = requireFetchConfig("doctor");
+        if (resolved == null) {
+            return 1;
+        }
+        try {
+            EnableBankingConfig cfg = resolved.enableBankingConfig();
+            Rs256Jwt.encode("{}", "{}", cfg.privateKeyPem());
+            System.out.println("doctor: OK Enable Banking configuration and signing key");
+            sheets.get().verifyReadOnly();
+            System.out.println("doctor: OK Google Sheets access and headers");
+            System.out.println("doctor: all checks passed");
+            return 0;
+        } catch (Bank2SheetsException | IllegalStateException e) {
+            System.err.println("doctor: " + e.getMessage());
+            return 1;
+        }
+    }
+
     /** Prefers the env id; falls back to the provider id persisted by {@code connect}. */
     private AppConfig withProviderState(AppConfig cfg) {
         String provider = cfg.provider();
@@ -256,7 +286,7 @@ public final class Main {
      *
      * <p>Payroll routing: when {@code BANK2SHEETS_PAYROLL_CONCEPT} is set
      * (non-blank), positive credits whose description contains the concept
-     * (case-insensitive) are routed to the <em>next</em> month's tab
+     * (case- and accent-insensitive) are routed to the <em>next</em> month's tab
      * ({@code madeOn} month + 1) and inserted at row 2 via
      * {@link GoogleSheetsClient#prependRows}, so the payroll sits above the
      * month's existing rows; payroll months are processed before the normal
@@ -314,11 +344,18 @@ public final class Main {
             for (YearMonth month : monthsToEnsure) {
                 sheetsClient.ensureMonthTab(month);
             }
-            int appended = appendNew(sheetsClient, payrollByMonth, true) + appendNew(sheetsClient, byMonth, false);
+            Map<YearMonth, List<SheetRow>> appendedByMonth = new TreeMap<>();
+            appendNew(sheetsClient, payrollByMonth, true, appendedByMonth);
+            appendNew(sheetsClient, byMonth, false, appendedByMonth);
+            int appended =
+                    appendedByMonth.values().stream().mapToInt(List::size).sum();
             int protectedMonths = sheetsClient.protectCompletedMonths(currentMonth.get());
             System.out.println("sync: fetched " + fetched + " transaction(s), appended " + appended
                     + " new row(s), skipped " + (fetched - appended) + " duplicate(s), protected "
                     + protectedMonths + " closed month tab(s)");
+            if (!appendedByMonth.isEmpty()) {
+                System.out.println(appendedBreakdown(appendedByMonth));
+            }
             return 0;
         } catch (Bank2SheetsException | IllegalStateException e) {
             System.err.println("sync: " + e.getMessage());
@@ -326,21 +363,24 @@ public final class Main {
         }
     }
 
-    /** Payroll match: concept configured, positive amount, and the concept in the description (case-insensitive). */
+    /** Payroll match: configured concept, positive amount, and normalized description containing it (case/accent-insensitive). */
     private static boolean isPayroll(Transaction transaction, String concept) {
         return !concept.isBlank()
                 && transaction.amount().signum() > 0
-                && transaction.description().toLowerCase(Locale.ROOT).contains(concept);
+                && TextNormalizer.normalize(transaction.description()).contains(concept);
     }
 
     /**
      * Writes each month's fresh rows (deduped against the {@code _sync}
      * ledger), prepending them at row 2 when {@code prepend} is set (payroll)
-     * and appending otherwise; returns the number of rows written.
+     * and appending otherwise; records the fresh rows written in
+     * {@code appendedByMonth}, grouped by month.
      */
-    private static int appendNew(
-            GoogleSheetsClient sheetsClient, Map<YearMonth, List<SheetRow>> byMonth, boolean prepend) {
-        int appended = 0;
+    private static void appendNew(
+            GoogleSheetsClient sheetsClient,
+            Map<YearMonth, List<SheetRow>> byMonth,
+            boolean prepend,
+            Map<YearMonth, List<SheetRow>> appendedByMonth) {
         for (Map.Entry<YearMonth, List<SheetRow>> entry : byMonth.entrySet()) {
             YearMonth month = entry.getKey();
             Set<String> existing = sheetsClient.existingTransactionIds(month);
@@ -356,10 +396,29 @@ public final class Main {
                 } else {
                     sheetsClient.appendRows(month, fresh);
                 }
-                appended += fresh.size();
+                appendedByMonth
+                        .computeIfAbsent(month, ignored -> new ArrayList<>())
+                        .addAll(fresh);
             }
         }
-        return appended;
+    }
+
+    /** Builds the per-month/category breakdown line for freshly appended rows. */
+    private static String appendedBreakdown(Map<YearMonth, List<SheetRow>> appendedByMonth) {
+        List<String> months = new ArrayList<>();
+        for (Map.Entry<YearMonth, List<SheetRow>> entry : appendedByMonth.entrySet()) {
+            Map<String, Integer> categories = new TreeMap<>();
+            for (SheetRow row : entry.getValue()) {
+                categories.merge(row.categoria(), 1, Integer::sum);
+            }
+            List<String> categoryParts = new ArrayList<>();
+            for (Map.Entry<String, Integer> category : categories.entrySet()) {
+                categoryParts.add(category.getKey() + " " + category.getValue());
+            }
+            months.add(GoogleSheetsClient.tabTitle(entry.getKey()) + ": "
+                    + entry.getValue().size() + " row(s) (" + String.join(", ", categoryParts) + ")");
+        }
+        return "sync: appended by month: " + String.join("; ", months);
     }
 
     /**
@@ -386,7 +445,7 @@ public final class Main {
     }
 
     private static String normalizedPayrollConcept(AppConfig config) {
-        return config.payrollConcept().strip().toLowerCase(Locale.ROOT);
+        return TextNormalizer.normalize(config.payrollConcept());
     }
 
     private static String toJson(Transaction transaction, String description) {

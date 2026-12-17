@@ -81,3 +81,11 @@ Month tabs are now ensured in ascending `YearMonth` order for the union of payro
 ## Amendment (2026-12-16): payroll display description
 
 A transaction matching `BANK2SHEETS_PAYROLL_CONCEPT` (positive credit) now displays `NÓMINA` in the `Descripción` column and `fetch` JSON. Payroll detection still matches the provider-normalized description, `classifier.categorize` still uses that provider description, and dedupe ids still hash the raw provider description; the real employer name is never committed to the repository.
+
+## Amendment (2026-12-16): accent-insensitive payroll matching
+
+Payroll matching now normalizes both the configured concept and the provider description with the shared `TextNormalizer.normalize` (NFD diacritics stripped, lowercased with `Locale.ROOT`, trimmed), so accent differences no longer prevent matching: a configured `NÓMINA` matches a description like `ACME S.L. Nomina`, and a configured `NOMINA` matches `ACME S.L. NÓMINA`. The match still requires a non-blank concept, a positive amount, and the normalized concept as a substring of the normalized description. Routing to `YearMonth.from(madeOn).plusMonths(1)`, row-2 placement, the `NÓMINA` display, `_sync` dedupe ids, classification/aliases, and the header guard are unchanged. The original text above is kept as history.
+
+## Amendment (2026-12-17): normal rows fill the first free A:D row
+
+Normal rows now use the first-free-`A:D` `values.update` path instead of `values.append` after template rows: `appendRows` reads `A2:D` to locate the first free `A:D` row and writes `A{start}:D{end}` with `USER_ENTERED`, so normal rows start after existing data (row 3 when payroll is at row 2). Payroll routing (`YearMonth.from(madeOn).plusMonths(1)`), row-2 placement (`prependRows` direct `A2:D` update when row 2 is empty, `insertDimension` + `A2:D` update when occupied), the `NÓMINA` display, classification/aliases, `_sync` dedupe ids, the header guard, and ledger-after-visible-write are unchanged. Populated rows are never rewritten and `E+` formulas/formatting are untouched. The original text above stays as history.

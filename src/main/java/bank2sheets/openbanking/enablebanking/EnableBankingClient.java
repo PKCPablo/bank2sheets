@@ -21,7 +21,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -425,19 +424,9 @@ public final class EnableBankingClient implements TransactionSource {
         claims.addProperty("aud", "api.enablebanking.com");
         claims.addProperty("iat", now);
         claims.addProperty("exp", now + JWT_TTL_SECONDS);
-        bearerToken = Rs256Jwt.encode(header.toString(), claims.toString(), privateKeyPem());
+        bearerToken = Rs256Jwt.encode(header.toString(), claims.toString(), config.privateKeyPem());
         bearerTokenExpiresAt = now + JWT_TTL_SECONDS;
         return bearerToken;
-    }
-
-    /** Decodes the base64 env value into the PKCS#8 PEM text. */
-    private String privateKeyPem() {
-        try {
-            return new String(Base64.getDecoder().decode(config.privateKeyB64()), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            throw new Bank2SheetsException(
-                    "ENABLE_BANKING_PRIVATE_KEY_B64 is not valid base64 (expected base64 PKCS#8 PEM)", e);
-        }
     }
 
     private static String queryParam(String url, String name) {

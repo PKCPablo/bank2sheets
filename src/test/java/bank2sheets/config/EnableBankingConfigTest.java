@@ -107,4 +107,13 @@ class EnableBankingConfigTest {
                 Bank2SheetsException.class, () -> new EnableBankingConfig("app-1", KEY, "http://127.0.0.1:8765"));
         assertTrue(error.getMessage().contains("non-empty path"));
     }
+
+    @Test
+    void privateKeyPemRejectsInvalidBase64() {
+        EnableBankingConfig config =
+                new EnableBankingConfig("app-1", "not-base64!!", "http://127.0.0.1:8765/bank2sheets/callback");
+        Bank2SheetsException error = assertThrows(Bank2SheetsException.class, config::privateKeyPem);
+        assertTrue(error.getMessage().contains("ENABLE_BANKING_PRIVATE_KEY_B64"));
+        assertTrue(error.getMessage().contains("is not valid base64"));
+    }
 }

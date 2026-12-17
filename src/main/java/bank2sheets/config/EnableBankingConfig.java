@@ -2,6 +2,8 @@ package bank2sheets.config;
 
 import bank2sheets.Bank2SheetsException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Locale;
 
 /**
@@ -79,6 +81,16 @@ public record EnableBankingConfig(
         String path = uri.getPath();
         if (path == null || path.isBlank()) {
             throw new Bank2SheetsException("ENABLE_BANKING_REDIRECT_URL must have a non-empty path: " + url);
+        }
+    }
+
+    /** Decodes the base64 env value into the PKCS#8 PEM text. */
+    public String privateKeyPem() {
+        try {
+            return new String(Base64.getDecoder().decode(privateKeyB64), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new Bank2SheetsException(
+                    "ENABLE_BANKING_PRIVATE_KEY_B64 is not valid base64 (expected base64 PKCS#8 PEM)", e);
         }
     }
 }

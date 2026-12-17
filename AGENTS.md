@@ -2,7 +2,7 @@
 
 ## Project overview
 
-bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Open Banking (Enable Banking restricted production is the only provider per ADR-0005) and idempotently appends them to a per-month tab titled with the Spanish month name and year (e.g. `Enero 2026`, derived from each transaction's date, created on demand), with each month's new rows appended in ascending `Fecha` order — except positive credits matching the optional `BANK2SHEETS_PAYROLL_CONCEPT` substring, which are routed to the next month's tab and inserted at row 2 — and warning-protects month tabs once their month is over, in a Google Sheets spreadsheet. Each month tab has four columns `Fecha, Movimientos, Descripción, Categoría` (ADR-0014), and the project is single-bank-account: `BANK2SHEETS_ACCOUNTS` accepts exactly one `enablebanking:<uuid>[:label]` entry (a second fails fast); tracking another account means running one instance/fork per account. It runs on demand (`connect` / `fetch` / `sync`), keeps credentials out of the repository, and has no frontend or database. Start with `README.md` for usage and `docs/ai/README.md` for routed durable memory; most agent work touches `src/main/java/bank2sheets/` (provider clients, Sheets client, config, CLI wiring) and its mirrored tests.
+bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Open Banking (Enable Banking restricted production is the only provider per ADR-0005) and idempotently appends them to a per-month tab titled with the Spanish month name and year (e.g. `Enero 2026`, derived from each transaction's date, created on demand), with each month's new rows appended in ascending `Fecha` order — except positive credits matching the optional `BANK2SHEETS_PAYROLL_CONCEPT` substring (case- and accent-insensitive), which are routed to the next month's tab and inserted at row 2 — and warning-protects month tabs once their month is over, in a Google Sheets spreadsheet. Each month tab has four columns `Fecha, Movimientos, Descripción, Categoría` (ADR-0014), and the project is single-bank-account: `BANK2SHEETS_ACCOUNTS` accepts exactly one `enablebanking:<uuid>[:label]` entry (a second fails fast); tracking another account means running one instance/fork per account. It runs on demand (`connect` / `fetch` / `sync` / `doctor`), keeps credentials out of the repository, and has no frontend or database. Start with `README.md` for usage and `docs/ai/README.md` for routed durable memory; most agent work touches `src/main/java/bank2sheets/` (provider clients, Sheets client, config, CLI wiring) and its mirrored tests.
 
 ## Project structure
 
@@ -25,7 +25,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
   ```
 
   `verify` is the full deterministic quality gate: Maven Enforcer, the JUnit/JaCoCo suite, Spotless, SpotBugs, and the fat JAR. The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
-- Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync`; it loads `.env` from the repo root without printing values and resolves a JDK 25+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
+- Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync|doctor`; it loads `.env` from the repo root without printing values and resolves a JDK 25+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
 
 ## Testing
 

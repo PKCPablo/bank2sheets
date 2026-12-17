@@ -92,7 +92,8 @@ public final class SheetsTestSupport {
 
     /**
      * Stubs the common "existing month tab plus created _sync ledger" state:
-     * metadata, ledger read, month header, the visible append, and a successful
+     * metadata, ledger read, month header, the {@code A2:D} free-row read
+     * (empty by default), the row-targeted visible PUT, and a successful
      * batchUpdate (the Fecha format call).
      */
     public static void stubExistingMonth(FakeHttp http, String title, String headerJson) {
@@ -100,9 +101,11 @@ public final class SheetsTestSupport {
         stubLedgerRead(http, "{}");
         String encoded = title.replace(" ", "%20");
         http.stub("/sheet-1/values/'" + encoded + "'!A1:D1", headerJson);
-        http.stub(
-                "/sheet-1/values/'" + encoded + "'!A1:D:append?valueInputOption=USER_ENTERED",
-                "{\"spreadsheetId\":\"sheet-1\"}");
+        http.stub("/sheet-1/values/'" + encoded + "'!A2:D", "{}");
+        // The visible PUT range depends on the computed start row (A2:D2, A3:D3, ...),
+        // so match by prefix on the sheet + column A only; the exact A1:D1 header
+        // and A2:D free-row GET stubs above take priority.
+        http.stubPrefix("/sheet-1/values/'" + encoded + "'!A", "{\"spreadsheetId\":\"sheet-1\"}");
         http.stub("/sheet-1:batchUpdate", "{\"spreadsheetId\":\"sheet-1\"}");
     }
 }
