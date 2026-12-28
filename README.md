@@ -154,7 +154,7 @@ To sync automatically every month via GitHub Actions, see [Scheduled sync (GitHu
 
 ## Build
 
-Use `.\scripts\mvn.ps1`, which auto-detects a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`) and then delegates to the repo-root official Maven Wrapper (`mvnw.cmd`, pinned Maven 3.9.16):
+Use `.\scripts\mvn.ps1`, which auto-detects a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`) and then delegates to the repo-root official Maven Wrapper (`mvnw.cmd`, pinned Maven 3.9.16 with a SHA-256 `distributionSha256Sum` checksum that verifies every fresh wrapper download):
 
 ```powershell
 .\scripts\mvn.ps1 test
@@ -170,7 +170,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn package
 $env:JAVA_HOME='C:\Program Files\Java\jdk-25'; mvn verify
 ```
 
-`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if line coverage drops below 80%. `mvn verify` is the full deterministic quality gate: it runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless (formatting check), and SpotBugs (static analysis) before producing the fat JAR — `test` and `package` are narrower commands that do not run the `verify`-bound static checks. To reformat the Java sources locally, run `.\scripts\mvn.ps1 spotless:apply` (Palantir Java Format). Every push runs `verify` in GitHub Actions (`.github/workflows/verify.yml`) with no secrets, and `.gitattributes` normalizes text files to LF in git.
+`mvn package` produces a runnable fat JAR at `target\bank2sheets-0.1.0-SNAPSHOT.jar`. `mvn test` also generates the JaCoCo coverage report at `target/site/jacoco/index.html` and fails if coverage drops below 80% lines, 80% branches, or 90% methods. `mvn verify` is the full deterministic quality gate: it runs Maven Enforcer (including the `dependencyConvergence`, `banDuplicatePomDependencyVersions`, `requireUpperBoundDeps`, and `banDynamicVersions` dependency rules), the JUnit/JaCoCo suite, dependency analysis (`maven-dependency-plugin:analyze-only`, failing on undeclared/unused compile-scope dependencies), Spotless (formatting check), and SpotBugs (static analysis) before producing the fat JAR — `test` and `package` are narrower commands that do not run the `verify`-bound static checks. To reformat the Java sources locally, run `.\scripts\mvn.ps1 spotless:apply` (Palantir Java Format). Every push runs `verify` in GitHub Actions (`.github/workflows/verify.yml`) with no secrets, and a separate CodeQL workflow (`.github/workflows/codeql.yml`) scans every push to `master`. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for Maven and GitHub Actions dependency updates — enable Dependabot alerts and security updates in the repository Settings to get the full benefit. Secret scanning with push protection is also recommended in the repository Settings (public repos get it for free). `.gitattributes` normalizes text files to LF in git.
 
 ## Run
 

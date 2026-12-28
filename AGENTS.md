@@ -24,13 +24,13 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
   .\scripts\mvn.ps1 verify
   ```
 
-  `verify` is the full deterministic quality gate: Maven Enforcer, the JUnit/JaCoCo suite, Spotless, SpotBugs, and the fat JAR. The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
+  `verify` is the full deterministic quality gate: Maven Enforcer (Java `[25,)`, Maven `[3.9.9,)`, plus the `dependencyConvergence`, `banDuplicatePomDependencyVersions`, `requireUpperBoundDeps`, and `banDynamicVersions` dependency rules), the JUnit/JaCoCo suite (coverage gates: 80% lines, 80% branches, 90% methods), dependency analysis (`maven-dependency-plugin:3.11.0:analyze-only`, `failOnWarning=true`), Spotless, SpotBugs, and the fat JAR. The fat JAR is at `target\bank2sheets-0.1.0-SNAPSHOT.jar`.
 - Run the built JAR via `.\scripts\run.ps1 help|connect|fetch|sync|doctor`; it loads `.env` from the repo root without printing values and resolves a JDK 25+ like `mvn.ps1`. Runtime config is env-only (see `README.md`).
 
 ## Testing
 
-- Full suite: `.\scripts\mvn.ps1 test` — runs the JUnit 6 suite, writes the JaCoCo report at `target/site/jacoco/index.html`, and enforces an 80% line-coverage gate that fails the build below 80%.
-- Full quality gate: `.\scripts\mvn.ps1 verify` — runs Maven Enforcer, the JUnit/JaCoCo suite, Spotless, SpotBugs, and packaging (fat JAR) in one deterministic build.
+- Full suite: `.\scripts\mvn.ps1 test` — runs the JUnit 6 suite, writes the JaCoCo report at `target/site/jacoco/index.html`, and enforces coverage gates (80% lines, 80% branches, 90% methods) that fail the build below any of them.
+- Full quality gate: `.\scripts\mvn.ps1 verify` — runs Maven Enforcer (version + dependency rules), the JUnit/JaCoCo suite, dependency analysis (`maven-dependency-plugin:analyze-only`), Spotless, SpotBugs, and packaging (fat JAR) in one deterministic build.
 - Single test: `.\scripts\mvn.ps1 test '-Dtest=EnableBankingClientTest'` or `'-Dtest=EnableBankingClientTest#methodName'` (Maven Surefire).
 - Formatting: `.\scripts\mvn.ps1 spotless:apply` applies the Palantir formatting locally; `spotless:check` runs as part of `verify`.
 
@@ -44,7 +44,7 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 
 - Branch: `master`; remote `https://github.com/PKCPablo/bank2sheets.git`.
 - Commit messages may use conventional prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `build:`) or plain text; there is no required commit-message format.
-- One-developer repository: commit directly to `master`; no PR, review, branch-protection, or merge-method convention is required; every push runs `.github/workflows/verify.yml` (`./mvnw -B -q verify`) in GitHub Actions with no secrets.
+- One-developer repository: commit directly to `master`; no PR, review, branch-protection, or merge-method convention is required; every push runs `.github/workflows/verify.yml` (`./mvnw -B -q verify`) in GitHub Actions with no secrets, and a separate CodeQL workflow (`.github/workflows/codeql.yml`) scans pushes to `master`. Dependabot (`.github/dependabot.yml`) opens weekly Maven/Actions update PRs. Human-only repo settings (enable once in GitHub Settings): Dependabot alerts and security updates, and secret scanning with push protection.
 - Do not commit unless explicitly asked.
 
 ## Boundaries
