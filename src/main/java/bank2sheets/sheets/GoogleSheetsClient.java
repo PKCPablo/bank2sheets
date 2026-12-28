@@ -179,6 +179,11 @@ public final class GoogleSheetsClient {
         return Map.of("Authorization", "Bearer " + token, "Content-Type", "application/json");
     }
 
+    /** Authorization-only request headers for GET/metadata calls. */
+    private static Map<String, String> authHeaders(String token) {
+        return Map.of("Authorization", "Bearer " + token);
+    }
+
     /** Builds a client backed by the shared {@link RealHttpExchange}; fails fast when env config is missing. */
     public static GoogleSheetsClient create(SheetsConfig config) {
         if (config.serviceAccountB64().isBlank()) {
@@ -499,11 +504,8 @@ public final class GoogleSheetsClient {
         if (sheetTitles != null) {
             return;
         }
-        Response response = http.exchange(
-                "GET",
-                spreadsheetUrl() + SHEET_METADATA_FIELDS,
-                Map.of("Authorization", "Bearer " + accessToken()),
-                null);
+        Response response =
+                http.exchange("GET", spreadsheetUrl() + SHEET_METADATA_FIELDS, authHeaders(accessToken()), null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
         Set<String> loaded = new HashSet<>();
@@ -624,8 +626,7 @@ public final class GoogleSheetsClient {
      */
     public int protectCompletedMonths(YearMonth currentMonth) {
         String token = accessToken();
-        Response response = http.exchange(
-                "GET", spreadsheetUrl() + PROTECTION_FIELDS, Map.of("Authorization", "Bearer " + token), null);
+        Response response = http.exchange("GET", spreadsheetUrl() + PROTECTION_FIELDS, authHeaders(token), null);
         requireOk(response, "metadata");
         JsonObject spreadsheet = JsonSupport.parseObject(response.body());
         JsonArray requests = new JsonArray();
@@ -858,7 +859,7 @@ public final class GoogleSheetsClient {
     }
 
     private JsonObject readValues(String range, String token) {
-        Response response = http.exchange("GET", valuesUrl(range), Map.of("Authorization", "Bearer " + token), null);
+        Response response = http.exchange("GET", valuesUrl(range), authHeaders(token), null);
         requireOk(response, "read");
         return JsonSupport.parseObject(response.body());
     }

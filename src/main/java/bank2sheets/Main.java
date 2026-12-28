@@ -206,7 +206,7 @@ public final class Main {
             String name = displayName(account, source);
             System.out.println("Account " + account.providerAccountId() + " (" + name + "): " + transactions.size()
                     + " transaction(s)");
-            String payrollConcept = normalizedPayrollConcept(resolved);
+            String payrollConcept = TextNormalizer.normalize(resolved.payrollConcept());
             for (Transaction transaction : transactions) {
                 System.out.println(
                         toJson(transaction, displayDescription(transaction, isPayroll(transaction, payrollConcept))));
@@ -317,8 +317,8 @@ public final class Main {
             GoogleSheetsClient sheetsClient = sheets.get();
             TransactionSource source = sources.apply(resolved);
             AccountConfig account = resolved.account();
-            String payrollConcept = normalizedPayrollConcept(resolved);
-            String balanceConcept = normalizedBalanceConcept(resolved);
+            String payrollConcept = TextNormalizer.normalize(resolved.payrollConcept());
+            String balanceConcept = TextNormalizer.normalize(resolved.balanceConcept());
             Map<YearMonth, List<SheetRow>> payrollByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> balanceByMonth = new TreeMap<>();
             Map<YearMonth, List<SheetRow>> byMonth = new TreeMap<>();
@@ -332,7 +332,7 @@ public final class Main {
                 }
                 String categoria = classifier.categorize(transaction);
                 boolean payroll = isPayroll(transaction, payrollConcept);
-                boolean balance = !payroll && isBalance(transaction, balanceConcept);
+                boolean balance = !payroll && matchesConcept(transaction, balanceConcept);
                 SheetRow row = new SheetRow(
                         transaction.madeOn(),
                         transaction.amount(),
@@ -390,15 +390,6 @@ public final class Main {
     /** Payroll match: configured concept, positive amount, and normalized description containing it (case/accent-insensitive). */
     private static boolean isPayroll(Transaction transaction, String concept) {
         return transaction.amount().signum() > 0 && matchesConcept(transaction, concept);
-    }
-
-    /**
-     * Balance match: configured concept and normalized description containing it
-     * (case/accent-insensitive), for either transaction sign. Payroll is
-     * evaluated first, so a payroll match never reaches this check.
-     */
-    private static boolean isBalance(Transaction transaction, String concept) {
-        return matchesConcept(transaction, concept);
     }
 
     /** Shared concept match: non-blank normalized concept contained in the normalized description. */
@@ -479,14 +470,6 @@ public final class Main {
     /** Display description: payroll matches become NÓMINA; otherwise apply concept aliases. */
     private String displayDescription(Transaction transaction, boolean payroll) {
         return payroll ? PAYROLL_DESCRIPTION : concepts.clean(transaction.description());
-    }
-
-    private static String normalizedPayrollConcept(AppConfig config) {
-        return TextNormalizer.normalize(config.payrollConcept());
-    }
-
-    private static String normalizedBalanceConcept(AppConfig config) {
-        return TextNormalizer.normalize(config.balanceConcept());
     }
 
     private static String toJson(Transaction transaction, String description) {
