@@ -95,7 +95,7 @@
               <goal>report</goal>
             </goals>
           </execution>
-          <!-- 80% line-coverage gate on the dev loop (`mvn test`) -->
+          <!-- Coverage gate on the dev loop (`mvn test`): line/branch >= 80%, method >= 90% -->
           <execution>
             <id>check</id>
             <phase>test</phase>
@@ -111,6 +111,16 @@
                       <counter>LINE</counter>
                       <value>COVEREDRATIO</value>
                       <minimum>0.80</minimum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.80</minimum>
+                    </limit>
+                    <limit>
+                      <counter>METHOD</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.90</minimum>
                     </limit>
                   </limits>
                 </rule>
@@ -141,6 +151,30 @@
           </execution>
         </executions>
       </plugin>
+      <!-- Fail the build on undeclared/unused compile-scope dependencies; check runs on `verify` -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.11.0</version>
+        <executions>
+          <execution>
+            <id>dependency-analyze</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>analyze-only</goal>
+            </goals>
+            <configuration>
+              <failOnWarning>true</failOnWarning>
+              <ignoreNonCompile>true</ignoreNonCompile>
+              <!-- Known false positive: tests use junit-jupiter-api types directly while
+                   the pom declares only the junit-jupiter aggregator (BOM-managed). -->
+              <ignoredUsedUndeclaredDependencies>
+                <ignoredUsedUndeclaredDependency>org.junit.jupiter:junit-jupiter-api</ignoredUsedUndeclaredDependency>
+              </ignoredUsedUndeclaredDependencies>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- Fail fast on unsupported JDK/Maven versions (documented prerequisites) -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -161,6 +195,10 @@
                 <requireMavenVersion>
                   <version>[3.9.9,)</version>
                 </requireMavenVersion>
+                <dependencyConvergence/>
+                <banDuplicatePomDependencyVersions/>
+                <requireUpperBoundDeps/>
+                <banDynamicVersions/>
               </rules>
             </configuration>
           </execution>
