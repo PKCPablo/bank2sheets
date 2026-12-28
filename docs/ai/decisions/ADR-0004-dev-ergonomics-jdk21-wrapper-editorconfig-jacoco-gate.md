@@ -52,3 +52,9 @@ Adopt `scripts/mvn.ps1` and `scripts/run.ps1` as the canonical development entry
 - Human-only GitHub settings (not automatable from the repo): Dependabot alerts and security updates, and secret scanning with push protection, must be enabled once in the repository Settings.
 - Still deferred: PMD, Checkstyle, PIT (mutation testing), and other heavier quality tools.
 - Validation: `.\scripts\mvn.ps1 verify` -> BUILD SUCCESS, 192 tests, 0 failures/errors/skips, JaCoCo LINE 93.42% / BRANCH 84.17% / METHOD 95.05%, Enforcer + dependency analysis green, Spotless clean, SpotBugs 0 high-priority findings, fat JAR built.
+
+## Implementation note (2026-12-28) - Dependabot bumps
+
+- Merged Dependabot PRs: Surefire 3.6.1 -> 3.7.0 (#26, `5839b23`), Enforcer 3.7.0 -> 3.8.0 (#27, `c85a1c5`; the four dependency rules from the note above still pass), and Maven Wrapper 3.3.4 -> 3.4.0 (#28, `4fca71b`; `wrapperVersion=3.4.0`). `Verify` (`52314597766`) and `CodeQL` (`52314597682`) are green on the merged `master`.
+- The #28 merge stored `mvnw.cmd` with CRLF in the git blob (the repo stores LF in the index and checks out CRLF via `.gitattributes`), making it show as modified right after `git pull`; the blob was renormalized to LF in a line-endings-only commit. `mvnw` stays LF.
+- Pending: PR #29 (Maven 3.9.16 -> 3.10.3) was rebased by Dependabot after #28 and now touches only `.mvn/wrapper/maven-wrapper.properties`; merge it and refresh the `3.9.16`/checksum references in current-state docs when it lands.
