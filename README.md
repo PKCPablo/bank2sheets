@@ -4,7 +4,7 @@ bank2sheets is a personal Java 25 command-line job that uses Open Banking to fet
 
 ## Requirements
 
-- Java 25 (JDK); Maven 3.9.9+ only if invoking `mvn` directly (the repo Maven Wrapper pins 3.9.16)
+- Java 25 (JDK); Maven 3.9.9+ only if invoking `mvn` directly (the repo Maven Wrapper pins 3.10.3)
 - A Google account (for the Cloud project and spreadsheet)
 - Online banking access for the ASPSP you link (BBVA Spain by default; you will complete an SCA authorization in the browser)
 - Optional: OpenSSL, only if your Enable Banking key is PKCS#1 (`-----BEGIN RSA PRIVATE KEY-----`) instead of PKCS#8
@@ -154,7 +154,7 @@ To sync automatically every month via GitHub Actions, see [Scheduled sync (GitHu
 
 ## Build
 
-Use `.\scripts\mvn.ps1`, which auto-detects a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`) and then delegates to the repo-root official Maven Wrapper (`mvnw.cmd`, pinned Maven 3.9.16 with a SHA-256 `distributionSha256Sum` checksum that verifies every fresh wrapper download):
+Use `.\scripts\mvn.ps1`, which auto-detects a JDK 25+ (it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java`) and then delegates to the repo-root official Maven Wrapper (`mvnw.cmd`, pinned Maven 3.10.3 with a SHA-256 `distributionSha256Sum` checksum that verifies every fresh wrapper download):
 
 ```powershell
 .\scripts\mvn.ps1 test

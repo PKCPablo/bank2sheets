@@ -10,12 +10,12 @@ bank2sheets is a personal Java 25 CLI that fetches BBVA transactions through Ope
 - `src/test/java/` — mirrors the main packages; fake HTTP backends plus unit and CLI tests.
 - `scripts/` — `mvn.ps1` (resolves a JDK 25+, then delegates to the repo-root Maven Wrapper `mvnw.cmd`) and `run.ps1` (loads the repo-root `.env`, resolves a JDK 25+ like `mvn.ps1`, runs the fat JAR); both share `jdk.ps1` (JDK 25+ discovery).
 - `docs/ai/` — routed AI memory: `README.md` router, `architecture.md`, `decisions/`, `plans/`, `backlog/`, `logs/`.
-- `mvnw`, `mvnw.cmd`, `.mvn/wrapper/` — official Maven Wrapper (pinned Maven 3.9.16).
+- `mvnw`, `mvnw.cmd`, `.mvn/wrapper/` — official Maven Wrapper (pinned Maven 3.10.3).
 - `pom.xml`, `.editorconfig`, `.gitattributes` — build and editor conventions (`.gitattributes` normalizes text files to LF).
 
 ## Setup & build
 
-- Prerequisites: Java 25 (JDK); Maven 3.9.9+ only for direct `mvn` (the repo Maven Wrapper pins Maven 3.9.16).
+- Prerequisites: Java 25 (JDK); Maven 3.9.9+ only for direct `mvn` (the repo Maven Wrapper pins Maven 3.10.3).
 - `scripts/mvn.ps1` auto-detects a JDK 25+: it keeps an active JDK 25+ `JAVA_HOME` and otherwise selects a `jdk-25*` installation under `C:\Program Files\Java` (here Temurin 25.0.5.1 at `C:\Program Files\Java\jdk-25`), then delegates to the repo-root Maven Wrapper `mvnw.cmd`. Build with:
 
   ```powershell
